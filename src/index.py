@@ -11,6 +11,8 @@ from routes.administradores_routes import router as administradores_routes
 from routes.dispositivos_routes import router as dispositivos_routes
 from routes.sesiones_routes import router as sesiones_routes
 
+from routes.instalacion_routes import  router as instalacion_routes
+
 
 
 app = FastAPI(
@@ -72,6 +74,12 @@ app.include_router(
     sesiones_routes,
     prefix="/api/sesiones",
     tags=["Sesiones Redis"]
+)
+
+app.include_router(
+    instalacion_routes,
+    prefix="/api/instalacion",
+    tags=["Instalación"]
 )
 @app.get("/")
 def inicio():

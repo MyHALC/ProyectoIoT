@@ -12,7 +12,8 @@ from db.mysql.models import (
     Administrador,
     AdministradorNombre,
     Correo,
-    Contrasena
+    Contrasena,
+    Instalacion
 )
 
 from schemas.administrador_schema import (
@@ -193,6 +194,19 @@ class AdministradoresController:
                         db.add(administrador)
                         db.flush()
 
+                        # ============================
+                        # INICIALIZAR INSTALACIÓN
+                        # ============================
+
+                        if es_master == 1:
+                            instalacion = Instalacion(
+                                id_install=1,
+                                instalacion_asegurada=0,
+                                id_priv_admin_master=id_priv
+                            )
+
+                            db.add(instalacion)
+
                         db.add_all([
                             AdministradorNombre(
                                 id_priv=id_priv,
@@ -296,6 +310,9 @@ class AdministradoresController:
                     # pudiera conservar el bloqueo.
                     conexion_bloqueo.invalidate()
 
+    # ============================
+    # LOGIN DE ADMINISTRADOR
+    # ============================
 
     def validar_administrador(
             self,
@@ -308,7 +325,8 @@ class AdministradoresController:
             .add_columns(
                 Contrasena.contrasena.label(
                     "hash_guardado"
-                )
+                ),
+                Contrasena.contra_cambiada
             )
             .join(
                 Contrasena,
@@ -346,21 +364,18 @@ class AdministradoresController:
         ):
             raise error_login
 
-        administrador = AdministradorResponse(
+        # ============================
+        # RESPUESTA DEL LOGIN
+        # ============================
+
+        resultado = AdministradorLoginResponse(
             id_pub=fila["id_pub"],
             usuario=fila["usuario"],
             nombre=fila["nombre"],
             apellido=fila["apellido"],
             correo=fila["correo"],
-            activo=bool(fila["activo"]),
-            es_master=bool(fila["es_master"]),
-            fecha_registro=fila["fecha_registro"]
-        )
-
-        resultado = AdministradorLoginResponse(
-            mensaje="Inicio de sesión correcto",
-            CorreoElectronico=administrador.correo,
-            administrador=administrador
+            contra_cambiada=fila["contra_cambiada"],
+            es_master=bool(fila["es_master"])
         )
 
         # ============================
@@ -370,7 +385,7 @@ class AdministradoresController:
         try:
             session_id = crear_sesion(
                 tipo_cuenta="administrador",
-                id_pub=administrador.id_pub
+                id_pub=resultado.id_pub
             )
 
         except RedisError as error:

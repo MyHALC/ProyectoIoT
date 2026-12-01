@@ -91,6 +91,10 @@ class AdministradorResponse(BaseModel):
 
 class AdministradorLoginResponse(BaseModel):
 
-    mensaje: str
-    CorreoElectronico: str
-    administrador: AdministradorResponse
+        id_pub: int
+        usuario: str
+        nombre: str
+        apellido: str
+        correo: str
+        contra_cambiada: int
+        es_master: bool

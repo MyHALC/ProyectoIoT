@@ -210,6 +210,7 @@ class UsuariosController:
     # ============================
     # LOGIN DE USUARIO
     # ============================
+
     def validar_usuario(
             self,
             datos: LoginRequest,
@@ -221,7 +222,8 @@ class UsuariosController:
             .add_columns(
                 Contrasena.contrasena.label(
                     "hash_guardado"
-                )
+                ),
+                Contrasena.contra_cambiada
             )
             .join(
                 Contrasena,
@@ -258,30 +260,27 @@ class UsuariosController:
         ):
             raise error_login
 
-        usuario = UsuarioResponse(
+        # ============================
+        # RESPUESTA DEL LOGIN
+        # ============================
+
+        resultado = LoginRespuesta(
             id_pub=fila["id_pub"],
             usuario=fila["usuario"],
             nombre=fila["nombre"],
             apellido=fila["apellido"],
             correo=fila["correo"],
-            activo=bool(fila["activo"]),
-            fecha_registro=fila["fecha_registro"]
-        )
-
-        resultado = LoginRespuesta(
-            mensaje="Inicio de sesión correcto",
-            CorreoElectronico=usuario.correo,
-            usuario=usuario
+            contra_cambiada=fila["contra_cambiada"]
         )
 
         # ============================
-        # CREAR SESIÓN EN REDIS
+        # CREAR SESIÓN REDIS
         # ============================
 
         try:
             session_id = crear_sesion(
                 tipo_cuenta="usuario",
-                id_pub=usuario.id_pub
+                id_pub=resultado.id_pub
             )
 
         except RedisError as error:

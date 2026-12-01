@@ -58,7 +58,7 @@ ProyectoIoT/
    cp .env.example .env
    ```
 
-   En Windows PowerShell: `Copy-Item .env.example .env`. Edita los valores para tus servicios locales. **Nunca subas el archivo .env ni credenciales reales.**
+   En Windows PowerShell: `Copy-Item .env.example .env`. Edita los valores para tus servicios locales. **Nunca subas el archivo `.env` ni credenciales reales.**
 
 5. Prepara las bases de datos y servicios MySQL/MariaDB, MongoDB y Redis con los valores configurados en `.env`.
 

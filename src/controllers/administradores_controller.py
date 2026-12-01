@@ -12,7 +12,8 @@ from db.mysql.models import (
     Administrador,
     AdministradorNombre,
     Correo,
-    Contrasena
+    Contrasena,
+    Instalacion
 )
 
 from schemas.administrador_schema import (
@@ -192,6 +193,19 @@ class AdministradoresController:
 
                         db.add(administrador)
                         db.flush()
+
+                        # ============================
+                        # INICIALIZAR INSTALACIÓN
+                        # ============================
+
+                        if es_master == 1:
+                            instalacion = Instalacion(
+                                id_install=1,
+                                instalacion_asegurada=0,
+                                id_priv_admin_master=id_priv
+                            )
+
+                            db.add(instalacion)
 
                         db.add_all([
                             AdministradorNombre(

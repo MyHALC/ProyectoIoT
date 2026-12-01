@@ -11,3 +11,5 @@ from .dispositivo_registrado import DispositivoRegistrado
 
 from .correo import Correo
 from .contrasena import Contrasena
+
+from .instalacion import Instalacion

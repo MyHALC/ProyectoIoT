@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Panel de usuario | Sistema IoT</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+
+<body class="dashboard">
+
+    <aside class="sidebar">
+
+        <div class="brand">
+            <h2>Sistema IoT</h2>
+        </div>
+
+        <div class="profile">
+            <div class="avatar">{{ usuario[0]|upper if usuario else 'U' }}</div>
+            <div>
+                <strong>{{ usuario }}</strong>
+                <small>Usuario</small>
+            </div>
+        </div>
+
+        <nav class="navigation">
+
+            <span class="nav-label">MENÚ PRINCIPAL</span>
+
+            <a href="#inicio" class="nav-link active">
+                <span>⌂</span>
+                Panel principal
+            </a>
+
+            <a href="#monitoreo" class="nav-link">
+                <span>◉</span>
+                Monitoreo
+            </a>
+
+            <span class="nav-label">CUENTA</span>
+
+            <form method="post" action="{{ url_for('salir') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="logout">
+                   ↪ Cerrar sesión
+                </button>
+            </form>
+
+        </nav>
+
+    </aside>
+
+
+    <main class="main-content" id="inicio">
+
+        <header class="topbar">
+            <div>
+                <h2>Panel de usuario</h2>
+                <p>Sistema de monitoreo IoT</p>
+            </div>
+
+            <div>
+                <span>Usuario</span>
+            </div>
+        </header>
+
+
+        <section class="welcome">
+            <h1>¡Bienvenido, {{ usuario }}!</h1>
+
+            <p>
+                Desde este panel puedes consultar la información
+                de monitoreo de tus dispositivos.
+            </p>
+        </section>
+
+
+        <section class="stats-grid">
+
+            <article class="stat-card">
+                <span class="stat-icon purple">◉</span>
+                <p>Monitoreo</p>
+                <strong>Dispositivos IoT</strong>
+                <small>Consulta la información disponible</small>
+            </article>
+
+            <article class="stat-card">
+                <span class="stat-icon green">♙</span>
+                <p>Tipo de cuenta</p>
+                <strong>Usuario</strong>
+                <small>Acceso de consulta y monitoreo</small>
+            </article>
+
+        </section>
+
+
+        <section class="panel-card" id="monitoreo">
+
+            <div class="management-header">
+                <div>
+                    <h2>Monitoreo de dispositivos</h2>
+                    <p>
+                        Consulta las mediciones y el estado de los
+                        dispositivos disponibles para tu cuenta.
+                    </p>
+                </div>
+            </div>
+
+            <div class="table-container">
+                <p>
+                    La información de monitoreo se mostrará aquí
+                    cuando esté disponible.
+                </p>
+            </div>
+
+        </section>
+
+    </main>
+
+</body>
+</html>
+

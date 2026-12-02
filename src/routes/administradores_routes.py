@@ -15,7 +15,12 @@ from schemas.administrador_schema import (
     AdministradorConsultaCorreo,
     AdministradorListado,
     AdministradorResponse,
-    AdministradorLoginResponse
+    AdministradorLoginResponse,
+    AdministradorActivoActualizar,
+    AdministradorActivoResponse,
+    AdministradorPerfilResponse,
+    AdministradorPerfilActualizar,
+
 )
 
 from fastapi import Response, Request
@@ -107,11 +112,6 @@ def consultar_administrador(
         datos, db
     )
 
-
-# ============================
-# LISTAR ADMINISTRADORES
-# ============================
-
 # ============================
 # LISTAR ADMINISTRADORES
 # ============================
@@ -134,6 +134,77 @@ def listar_administradores(
     )
 
     return administradores_controller.listar_administradores(
+        datos,
+        db,
+        session_id
+    )
+
+# ============================
+# CAMBIAR ESTADO ADMINISTRADOR
+# ============================
+
+@router.patch(
+    "/master/administradores/{id_pub}/activo",
+    response_model=AdministradorActivoResponse
+)
+def cambiar_estado_administrador(
+    id_pub: int,
+    datos: AdministradorActivoActualizar,
+    request: Request,
+    db: Session = Depends(obtener_db)
+):
+
+    session_id = request.cookies.get(
+        SESSION_COOKIE
+    )
+
+    return administradores_controller.cambiar_estado_administrador(
+        id_pub,
+        datos,
+        db,
+        session_id
+    )
+
+# ============================
+# CONSULTAR PERFIL
+# ============================
+
+@router.get(
+    "/perfil",
+    response_model=AdministradorPerfilResponse
+)
+def consultar_perfil(
+    request: Request,
+    db: Session = Depends(obtener_db)
+):
+
+    session_id = request.cookies.get(
+        SESSION_COOKIE
+    )
+
+    return administradores_controller.consultar_perfil(
+        session_id,
+        db
+    )
+# ============================
+# ACTUALIZAR PERFIL
+# ============================
+
+@router.patch(
+    "/perfil",
+    response_model=AdministradorPerfilResponse
+)
+def actualizar_perfil(
+    datos: AdministradorPerfilActualizar,
+    request: Request,
+    db: Session = Depends(obtener_db)
+):
+
+    session_id = request.cookies.get(
+        SESSION_COOKIE
+    )
+
+    return administradores_controller.actualizar_perfil(
         datos,
         db,
         session_id

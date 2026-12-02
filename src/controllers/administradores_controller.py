@@ -13,7 +13,7 @@ from db.mysql.models import (
     AdministradorNombre,
     Correo,
     Contrasena,
-    Instalacion
+    Instalacion,
 )
 
 from schemas.administrador_schema import (
@@ -22,7 +22,12 @@ from schemas.administrador_schema import (
     AdministradorConsultaCorreo,
     AdministradorListado,
     AdministradorResponse,
-    AdministradorLoginResponse
+    AdministradorLoginResponse,
+    AdministradorActivoActualizar,
+    AdministradorActivoResponse,
+    AdministradorPerfilResponse,
+    AdministradorPerfilActualizar,
+    AdministradorContrasenaResponse
 )
 
 from redis.exceptions import RedisError
@@ -547,5 +552,593 @@ class AdministradoresController:
 
         return AdministradorResponse(**dict(fila))
 
+    # ============================
+    # CAMBIAR ESTADO ADMINISTRADOR
+    # ============================
 
+    def cambiar_estado_administrador(
+            self,
+            id_pub: int,
+            datos: AdministradorActivoActualizar,
+            db: Session,
+            session_id: str | None
+    ) -> AdministradorActivoResponse:
+
+        try:
+
+            # Validar permisos de administrador master.
+            self.validar_master(
+                session_id,
+                db
+            )
+
+            # Buscar al administrador mediante su ID público.
+            administrador = db.scalar(
+                select(Administrador).where(
+                    Administrador.id_pub == id_pub
+                )
+            )
+
+            if administrador is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Administrador no encontrado"
+                )
+
+            # Impedir la desactivación del administrador master.
+            if administrador.es_master == 1 and not datos.activo:
+                raise HTTPException(
+                    status_code=403,
+                    detail="No se puede desactivar al administrador master"
+                )
+
+            # Actualizar el estado mediante ORM.
+            administrador.activo = int(datos.activo)
+
+            resultado = AdministradorActivoResponse(
+                id_pub=administrador.id_pub,
+                activo=bool(administrador.activo)
+            )
+
+            db.commit()
+
+            return resultado
+
+        except SQLAlchemyError as error:
+
+            db.rollback()
+
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo actualizar el estado del administrador"
+            ) from error
+
+    # ============================
+    # RECUPERAR DATOS DEL PERFIL
+    # ============================
+
+    def obtener_datos_perfil(
+        self,
+        id_priv: int,
+        db: Session
+    ) -> AdministradorPerfilResponse:
+
+        consulta = (
+            self.consulta_administradores()
+            .add_columns(
+                Contrasena.contra_cambiada
+            )
+            .join(
+                Contrasena,
+                Contrasena.id_priv_admin
+                == Administrador.id_priv
+            )
+            .where(
+                Administrador.id_priv == id_priv
+            )
+        )
+
+        fila = db.execute(
+            consulta
+        ).mappings().first()
+
+        if fila is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Perfil del administrador no encontrado"
+            )
+
+        return AdministradorPerfilResponse(
+            **dict(fila)
+        )
+
+    # ============================
+    # CONSULTAR PERFIL
+    # ============================
+
+    def consultar_perfil(
+            self,
+            session_id: str | None,
+            db: Session
+    ) -> AdministradorPerfilResponse:
+
+        try:
+
+            administrador = self.validar_administrador_activo(
+                session_id,
+                db
+            )
+
+            return self.obtener_datos_perfil(
+                administrador.id_priv,
+                db
+            )
+
+        except SQLAlchemyError as error:
+
+            db.rollback()
+
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo consultar el perfil"
+            ) from error
+
+    # ============================
+    # ACTUALIZAR PERFIL
+    # ============================
+
+    def actualizar_perfil(
+            self,
+            datos: AdministradorPerfilActualizar,
+            db: Session,
+            session_id: str | None
+    ) -> AdministradorPerfilResponse:
+
+        try:
+
+            # ============================
+            # VALIDAR ADMINISTRADOR
+            # ============================
+
+            administrador = self.validar_administrador_activo(
+                session_id,
+                db
+            )
+
+            # ============================
+            # RECUPERAR CONTRASEÑA
+            # ============================
+
+            hash_almacenado = db.scalar(
+                select(Contrasena.contrasena).where(
+                    Contrasena.id_priv_admin
+                    == administrador.id_priv
+                )
+            )
+
+            error_contrasena = HTTPException(
+                status_code=401,
+                detail="La contraseña actual es incorrecta"
+            )
+
+            if not hash_almacenado:
+                raise error_contrasena
+
+            if not hash_almacenado.startswith("$argon2id$"):
+                raise error_contrasena
+
+            if not password_hash.verify(
+                    datos.contrasena_actual,
+                    hash_almacenado
+            ):
+                raise error_contrasena
+
+            # ============================
+            # RECUPERAR NOMBRE Y APELLIDO
+            # ============================
+
+            nombres = db.get(
+                AdministradorNombre,
+                administrador.id_priv
+            )
+
+            if nombres is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="No se encontraron los nombres del administrador"
+                )
+
+            # ============================
+            # RECUPERAR CORREO ACTUAL
+            # ============================
+
+            correo_actual = db.scalar(
+                select(Correo).where(
+                    Correo.id_priv_admin
+                    == administrador.id_priv
+                )
+            )
+
+            if correo_actual is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="No se encontró el correo del administrador"
+                )
+
+            # ============================
+            # VERIFICAR USUARIO DUPLICADO
+            # ============================
+
+            existe_usuario = db.scalar(
+                select(Administrador.id_priv)
+                .where(
+                    Administrador.usuario == datos.usuario,
+                    Administrador.id_priv != administrador.id_priv
+                )
+                .limit(1)
+            )
+
+            if existe_usuario is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="El nombre de usuario ya está registrado"
+                )
+
+            # ============================
+            # VERIFICAR CORREO DUPLICADO
+            # ============================
+
+            existe_correo = db.scalar(
+                select(Correo.id_priv)
+                .where(
+                    Correo.correo == datos.correo,
+                    Correo.id_priv != correo_actual.id_priv
+                )
+                .limit(1)
+            )
+
+            if existe_correo is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="El correo ya está registrado"
+                )
+
+            # ============================
+            # ACTUALIZAR ADMINISTRADOR
+            # ============================
+
+            administrador.usuario = datos.usuario
+
+            # ============================
+            # ACTUALIZAR NOMBRE Y APELLIDO
+            # ============================
+
+            nombres.nombre = datos.nombre
+            nombres.apellido = datos.apellido
+
+            # ============================
+            # ACTUALIZAR CORREO
+            # ============================
+
+            correo_actual.correo = datos.correo
+
+            # ============================
+            # GUARDAR MODIFICACIONES
+            # ============================
+
+            db.flush()
+
+            resultado = self.obtener_datos_perfil(
+                administrador.id_priv,
+                db
+            )
+
+            db.commit()
+
+            return resultado
+
+        except HTTPException:
+
+            db.rollback()
+            raise
+
+        except IntegrityError as error:
+
+            db.rollback()
+
+            raise HTTPException(
+                status_code=409,
+                detail="Conflicto con los datos del perfil"
+            ) from error
+
+        except SQLAlchemyError as error:
+
+            db.rollback()
+
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo actualizar el perfil"
+            ) from error
+
+    # ============================
+    # CAMBIAR CONTRASEÑA
+    # ============================
+
+    def cambiar_contrasena(
+            self,
+            contrasena_nueva: str,
+            db: Session,
+            session_id: str | None,
+            *,
+            provisional: bool,
+            contrasena_actual: str | None = None
+    ) -> AdministradorContrasenaResponse:
+
+        try:
+
+            # ============================
+            # VALIDAR ADMINISTRADOR
+            # ============================
+
+            administrador = self.validar_administrador_activo(
+                session_id,
+                db
+            )
+
+            # ============================
+            # RECUPERAR CONTRASEÑA MEDIANTE ORM
+            # ============================
+
+            credenciales = db.scalar(
+                select(Contrasena)
+                .where(
+                    Contrasena.id_priv_admin
+                    == administrador.id_priv
+                )
+                .with_for_update()
+            )
+
+            if credenciales is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="No se encontraron las credenciales"
+                )
+
+            # ============================
+            # VALIDAR TIPO DE CAMBIO
+            # ============================
+
+            if provisional:
+
+                if credenciales.contra_cambiada != 0:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="La contraseña provisional ya fue cambiada"
+                    )
+
+            else:
+
+                if credenciales.contra_cambiada != 1:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Primero debes cambiar la contraseña provisional"
+                    )
+
+            # ============================
+            # RECUPERAR HASH ALMACENADO
+            # ============================
+
+            hash_almacenado = credenciales.contrasena
+
+            if not hash_almacenado or not hash_almacenado.startswith(
+                    "$argon2id$"
+            ):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Las credenciales almacenadas no son válidas"
+                )
+
+            # ============================
+            # VERIFICAR CONTRASEÑA ACTUAL
+            # ============================
+
+            if not provisional:
+
+                if not contrasena_actual or not password_hash.verify(
+                        contrasena_actual,
+                        hash_almacenado
+                ):
+                    raise HTTPException(
+                        status_code=401,
+                        detail="La contraseña actual es incorrecta"
+                    )
+
+            # ============================
+            # EVITAR REPETIR CONTRASEÑA
+            # ============================
+
+            if password_hash.verify(
+                    contrasena_nueva,
+                    hash_almacenado
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="La nueva contraseña debe ser diferente a la actual"
+                )
+
+            # ============================
+            # GENERAR NUEVO HASH ARGON2ID
+            # ============================
+
+            hash_nuevo = password_hash.hash(
+                contrasena_nueva
+            )
+
+            # ============================
+            # ACTUALIZAR MEDIANTE ORM
+            # ============================
+
+            credenciales.contrasena = hash_nuevo
+            credenciales.contra_cambiada = 1
+
+            db.commit()
+
+            return AdministradorContrasenaResponse(
+                mensaje="Contraseña actualizada correctamente"
+            )
+
+        except HTTPException:
+
+            db.rollback()
+            raise
+
+        except SQLAlchemyError as error:
+
+            db.rollback()
+
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo actualizar la contraseña"
+            ) from error
+
+    # ============================
+    # CAMBIAR CONTRASEÑA
+    # ============================
+
+    def cambiar_contrasena(
+            self,
+            contrasena_nueva: str,
+            db: Session,
+            session_id: str | None,
+            *,
+            provisional: bool,
+            contrasena_actual: str | None = None
+    ) -> AdministradorContrasenaResponse:
+
+        try:
+
+            # ============================
+            # VALIDAR ADMINISTRADOR
+            # ============================
+
+            administrador = self.validar_administrador_activo(
+                session_id,
+                db
+            )
+
+            # ============================
+            # RECUPERAR CONTRASEÑA MEDIANTE ORM
+            # ============================
+
+            credenciales = db.scalar(
+                select(Contrasena)
+                .where(
+                    Contrasena.id_priv_admin
+                    == administrador.id_priv
+                )
+                .with_for_update()
+            )
+
+            if credenciales is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="No se encontraron las credenciales"
+                )
+
+            # ============================
+            # VALIDAR TIPO DE CAMBIO
+            # ============================
+
+            if provisional:
+
+                if credenciales.contra_cambiada != 0:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="La contraseña provisional ya fue cambiada"
+                    )
+
+            else:
+
+                if credenciales.contra_cambiada != 1:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Primero debes cambiar la contraseña provisional"
+                    )
+
+            # ============================
+            # RECUPERAR HASH ALMACENADO
+            # ============================
+
+            hash_almacenado = credenciales.contrasena
+
+            if not hash_almacenado or not hash_almacenado.startswith(
+                    "$argon2id$"
+            ):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Las credenciales almacenadas no son válidas"
+                )
+
+            # ============================
+            # VERIFICAR CONTRASEÑA ACTUAL
+            # ============================
+
+            if not provisional:
+
+                if not contrasena_actual or not password_hash.verify(
+                        contrasena_actual,
+                        hash_almacenado
+                ):
+                    raise HTTPException(
+                        status_code=401,
+                        detail="La contraseña actual es incorrecta"
+                    )
+
+            # ============================
+            # EVITAR REPETIR CONTRASEÑA
+            # ============================
+
+            if password_hash.verify(
+                    contrasena_nueva,
+                    hash_almacenado
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="La nueva contraseña debe ser diferente a la actual"
+                )
+
+            # ============================
+            # GENERAR NUEVO HASH ARGON2ID
+            # ============================
+
+            hash_nuevo = password_hash.hash(
+                contrasena_nueva
+            )
+
+            # ============================
+            # ACTUALIZAR MEDIANTE ORM
+            # ============================
+
+            credenciales.contrasena = hash_nuevo
+            credenciales.contra_cambiada = 1
+
+            db.commit()
+
+            return AdministradorContrasenaResponse(
+                mensaje="Contraseña actualizada correctamente"
+            )
+
+        except HTTPException:
+
+            db.rollback()
+            raise
+
+        except SQLAlchemyError as error:
+
+            db.rollback()
+
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo actualizar la contraseña"
+            ) from error
 administradores_controller = AdministradoresController()

@@ -29,6 +29,7 @@ from redis.exceptions import RedisError
 
 from db.redis.session_repository import crear_sesion
 
+from controllers.sesiones_controller import sesiones_controller
 
 password_hash = PasswordHash.recommended()
 
@@ -41,6 +42,84 @@ class AdministradoresController:
 
     def generar_id(self) -> int:
         return secrets.randbelow(4294967295) + 1
+
+    # ============================
+    # VALIDAR ADMINISTRADOR ACTIVO
+    # ============================
+
+    def validar_administrador_activo(
+            self,
+            session_id: str | None,
+            db: Session
+    ) -> Administrador:
+
+        sesion = sesiones_controller.consultar_sesion(
+            session_id
+        )
+
+        if sesion["tipo_cuenta"] != "administrador":
+            raise HTTPException(
+                status_code=403,
+                detail="Se requiere una cuenta de administrador"
+            )
+
+        administrador = db.scalar(
+            select(Administrador).where(
+                Administrador.id_pub == sesion["id_pub"],
+                Administrador.activo == 1
+            )
+        )
+
+        if administrador is None:
+            raise HTTPException(
+                status_code=403,
+                detail="El administrador no existe o está desactivado"
+            )
+
+        return administrador
+
+    # ============================
+    # VALIDAR ADMINISTRADOR MASTER
+    # ============================
+
+    def validar_master(
+            self,
+            session_id: str | None,
+            db: Session
+    ) -> Administrador:
+
+        administrador = self.validar_administrador_activo(
+            session_id,
+            db
+        )
+
+        if administrador.es_master != 1:
+            raise HTTPException(
+                status_code=403,
+                detail="Se requieren permisos de administrador master"
+            )
+
+        instalacion = db.get(
+            Instalacion,
+            1
+        )
+
+        if instalacion is None:
+            raise HTTPException(
+                status_code=404,
+                detail="La instalación no está inicializada"
+            )
+
+        if (
+                instalacion.id_priv_admin_master
+                != administrador.id_priv
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="El administrador no está vinculado a la instalación"
+            )
+
+        return administrador
 
     # ============================
     # CONSULTA BASE ORM
@@ -83,24 +162,9 @@ class AdministradoresController:
     def crear_administrador(
             self,
             datos: AdministradorRegistroRequest,
-            db: Session
+            db: Session,
+            session_id: str | None
     ) -> AdministradorResponse:
-
-        habilitado = os.getenv(
-            "ADMIN_DEMO_REGISTRO_HABILITADO",
-            "false"
-        ).strip().lower() == "true"
-
-        if not habilitado:
-            raise HTTPException(
-                status_code=403,
-                detail="Registro de administradores deshabilitado"
-            )
-
-        # Generar hash Argon2id
-        hash_guardado = password_hash.hash(
-            datos.contrasena
-        )
 
         # Bloqueo exclusivo para serializar
         # los registros de administradores.
@@ -127,6 +191,40 @@ class AdministradoresController:
                     status_code=503,
                     detail="El registro está ocupado. Intenta nuevamente."
                 )
+
+            # ============================
+            # DETERMINAR ADMINISTRADOR MASTER
+            # ============================
+
+            existe_admin = db.scalar(
+                select(Administrador.id_priv).limit(1)
+            )
+
+            if existe_admin is None:
+
+                habilitado = os.getenv(
+                    "ADMIN_DEMO_REGISTRO_HABILITADO",
+                    "false"
+                ).strip().lower() == "true"
+
+                if not habilitado:
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Inicialización de administrador master deshabilitada"
+                    )
+
+                es_master = 1
+
+            else:
+
+                # Solamente el master puede crear
+                # nuevos administradores.
+                self.validar_master(
+                    session_id,
+                    db
+                )
+
+                es_master = 0
 
             try:
                 # ============================
@@ -161,17 +259,9 @@ class AdministradoresController:
                         detail="El nombre de usuario ya está registrado"
                     )
 
-                # ============================
-                # DETERMINAR ADMINISTRADOR MASTER
-                # ============================
-
-                existe_admin = db.scalar(
-                    select(Administrador.id_priv).limit(1)
+                hash_guardado = password_hash.hash(
+                    datos.contrasena
                 )
-
-                # Si no hay administradores: master.
-                # Si ya existe alguno: normal.
-                es_master = 1 if existe_admin is None else 0
 
                 # ============================
                 # REGISTRAR ADMINISTRADOR
@@ -401,10 +491,17 @@ class AdministradoresController:
     # ============================
 
     def listar_administradores(
-        self,
-        datos: AdministradorListado,
-        db: Session
+            self,
+            datos: AdministradorListado,
+            db: Session,
+            session_id: str | None
     ) -> list[AdministradorResponse]:
+
+        # Verificar permisos master.
+        self.validar_master(
+            session_id,
+            db
+        )
 
         consulta = (
             self.consulta_administradores()

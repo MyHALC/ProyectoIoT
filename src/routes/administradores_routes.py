@@ -18,7 +18,7 @@ from schemas.administrador_schema import (
     AdministradorLoginResponse
 )
 
-from fastapi import Response
+from fastapi import Response, Request
 
 from db.redis.session_repository import (
     SESSION_COOKIE,
@@ -33,24 +33,27 @@ router = APIRouter()
 # ============================
 # REGISTRO
 # ============================
-
 @router.post(
-    "/registro/",
+    "/registro",
     status_code=201,
     response_model=AdministradorResponse
 )
 def crear_administrador(
     datos: AdministradorRegistroRequest,
+    request: Request,
     db: Session = Depends(obtener_db)
 ):
-    return administradores_controller.crear_administrador(
-        datos, db
+
+    session_id = request.cookies.get(
+        SESSION_COOKIE
     )
 
+    return administradores_controller.crear_administrador(
+        datos,
+        db,
+        session_id
+    )
 
-# ============================
-# LOGIN
-# ============================
 
 # ============================
 # LOGIN DE ADMINISTRADOR
@@ -109,17 +112,29 @@ def consultar_administrador(
 # LISTAR ADMINISTRADORES
 # ============================
 
+# ============================
+# LISTAR ADMINISTRADORES
+# ============================
+
 @router.get(
-    "/",
+    "/listar_administradores",
     response_model=list[AdministradorResponse]
 )
 def listar_administradores(
+    request: Request,
     datos: Annotated[
         AdministradorListado,
         Query()
     ],
     db: Session = Depends(obtener_db)
 ):
+
+    session_id = request.cookies.get(
+        SESSION_COOKIE
+    )
+
     return administradores_controller.listar_administradores(
-        datos, db
+        datos,
+        db,
+        session_id
     )

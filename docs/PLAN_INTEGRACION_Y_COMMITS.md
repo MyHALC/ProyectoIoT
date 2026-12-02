@@ -12,8 +12,7 @@ Este documento organiza las aportaciones de los equipos y establece cómo integr
 | `EquipoRaul` | Verificación de peticiones, HMAC, anti-replay y Redis en `aportaciones/` | Integrar después de definir el contrato criptográfico y de sesiones. |
 | `EquipoAriam` |  |  |
 | `Experimental` | Contiene el cambio de `es_master` y el merge del PR #2 | Rama de integración de pruebas |
-| `feature/middleware-cifrado` | AES-GCM, esquemas y dependencia `cryptography` | PR #1 abierto. |
-
+| `EquipoLuis` | Propuesta de cifrado AES-GCM y comunicación segura | PR #1 cerrado sin fusionar. Implementación retirada de la base; replantear en una etapa posterior. |
 ## 2. Convención de commits
 
 Formato recomendado:

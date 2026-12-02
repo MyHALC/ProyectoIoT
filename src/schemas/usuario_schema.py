@@ -93,6 +93,9 @@ class UsuarioResponse(BaseModel):
 
 class LoginRespuesta(BaseModel):
 
-    mensaje: str
-    CorreoElectronico: str
-    usuario: UsuarioResponse
+    id_pub: int
+    usuario: str
+    nombre: str
+    apellido: str
+    correo: str
+    contra_cambiada: int

@@ -20,7 +20,9 @@ from schemas.administrador_schema import (
     AdministradorActivoResponse,
     AdministradorPerfilResponse,
     AdministradorPerfilActualizar,
-
+    AdministradorContrasenaInicial,
+    AdministradorContrasenaPerfil,
+    AdministradorContrasenaResponse
 )
 
 from fastapi import Response, Request
@@ -208,4 +210,55 @@ def actualizar_perfil(
         datos,
         db,
         session_id
+    )
+
+# ============================
+# CAMBIAR CONTRASEÑA PROVISIONAL
+# ============================
+
+@router.post(
+    "/cambiar-contrasena",
+    response_model=AdministradorContrasenaResponse
+)
+def cambiar_contrasena(
+    datos: AdministradorContrasenaInicial,
+    request: Request,
+    db: Session = Depends(obtener_db)
+):
+
+    session_id = request.cookies.get(
+        SESSION_COOKIE
+    )
+
+    return administradores_controller.cambiar_contrasena(
+        contrasena_nueva=datos.contrasena_nueva,
+        db=db,
+        session_id=session_id,
+        provisional=True
+    )
+
+# ============================
+# CAMBIAR CONTRASEÑA DESDE PERFIL
+# ============================
+
+@router.post(
+    "/perfil/contrasena",
+    response_model=AdministradorContrasenaResponse
+)
+def cambiar_contrasena_perfil(
+    datos: AdministradorContrasenaPerfil,
+    request: Request,
+    db: Session = Depends(obtener_db)
+):
+
+    session_id = request.cookies.get(
+        SESSION_COOKIE
+    )
+
+    return administradores_controller.cambiar_contrasena(
+        contrasena_nueva=datos.contrasena_nueva,
+        contrasena_actual=datos.contrasena_actual,
+        db=db,
+        session_id=session_id,
+        provisional=False
     )

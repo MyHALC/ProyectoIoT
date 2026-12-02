@@ -1,3 +1,4 @@
+# Dependencias requeridas (todas compatibles y ya presentes en Experimental/requirements.txt)
 fastapi
 uvicorn[standard]
 pydantic

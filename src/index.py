@@ -1,3 +1,4 @@
+from seguridad.cifrado import config
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -86,3 +87,10 @@ def inicio():
     return {
         "mensaje": "Servidor funcionando"
     }
+
+# Añade el despliegue y el protocolo propio sin sustituir la aplicación original.
+from integracion import Servidor, LimiteSolicitudes
+servidor = Servidor(app)
+
+if __name__ == '__main__':
+    servidor.ejecutar()

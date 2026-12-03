@@ -117,3 +117,47 @@ def listar_usuarios(
     return usuarios_controller.listar_usuarios(
         datos, db
     )
+
+# Integración del reto, HMAC y sesiones conservando las rutas del ZIP.
+from fastapi import APIRouter, Depends
+
+from sqlalchemy.orm import Session
+
+from controllers.autenticacion_controller import AutenticacionController
+
+from controllers.usuarios_controller import UsuariosController
+
+from db.sql import obtener_db
+
+from schemas.cifrado_schema import PeticionLoginCifrada, RespuestaCifrada
+
+from schemas.identidad import RegistroPersona
+
+from schemas.peticiones import SolicitudReto
+
+autenticacion = AutenticacionController()
+
+usuarios = UsuariosController()
+
+@router.post('/registro/', status_code=201)
+def integracion_registrar(datos: RegistroPersona, db: Session = Depends(obtener_db)):
+    return usuarios.registrar(datos, db)
+
+@router.post('/reto/')
+def integracion_reto(datos: SolicitudReto, db: Session = Depends(obtener_db)):
+    return autenticacion.reto(db, 'usuario', datos.id_cliente)
+
+@router.post('/login/', response_model=RespuestaCifrada)
+def integracion_login(datos: PeticionLoginCifrada, db: Session = Depends(obtener_db)):
+    return autenticacion.iniciar(db, 'usuario', datos)
+
+from schemas.cifrado_schema import PeticionCifrada, RespuestaCifrada
+
+from controllers.sesiones_controller import SesionesController
+
+@router.post('/por-correo', response_model=RespuestaCifrada)
+def integracion_consultar_usuario(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'usuario_por_correo')
+
+from routes.integracion_routes import RutasIntegracion
+RutasIntegracion.conectar(router)

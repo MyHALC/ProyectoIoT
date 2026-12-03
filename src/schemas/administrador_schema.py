@@ -203,3 +203,6 @@ class AdministradorContrasenaPerfil(
 class AdministradorContrasenaResponse(BaseModel):
 
     mensaje: str
+
+class AdministradorActivoSolicitud(AdministradorActivoActualizar):
+    id_pub: int = Field(ge=1, le=4294967295)

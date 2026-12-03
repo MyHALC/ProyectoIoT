@@ -38,7 +38,7 @@ def preparar_datos(datos):                                              # Valida
         mensaje = MensajeJson(contenido=datos)                          # Nuestro schema: debe ser un objeto JSON {}
     except ValidationError:
         raise ValueError("Los datos no son un objeto JSON {} válido")
-    pl = json.dumps(mensaje.contenido).encode("utf-8")                  # Diccionario -> texto JSON -> bytes
+    pl = json.dumps(mensaje.contenido, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")                  # Diccionario -> texto JSON -> bytes
     iv = os.urandom(12)                                                 # IV nuevo en cada cifrado
     return pl, iv
 
@@ -74,9 +74,11 @@ def leer_datos(pl):                                                     # Convie
 def enviar_info_login(datos, db, tipo_cuenta):                          # Cifra los datos del login con la Sub de la cuenta
     pl, iv = preparar_datos(datos)
     usuario = datos.get("usuario")                                      # El usuario viene en los datos del login
-    if usuario is None:
-        raise ValueError("El login debe incluir 'usuario'")
-    id_cliente = obtener_id_cliente(db, usuario, tipo_cuenta)           # Consulta a la BD: usuario -> id_pub
+    id_cliente = datos.get("id_cliente")
+    if id_cliente is None:
+        if usuario is None:
+            raise ValueError("El login debe incluir 'usuario' o 'id_cliente'")
+        id_cliente = obtener_id_cliente(db, usuario, tipo_cuenta)
     if id_cliente is None:
         raise ValueError("Usuario no encontrado")
     pl_c = cifrar_login(db, id_cliente, tipo_cuenta, pl, iv)            # Middleware: cifra con la Sub

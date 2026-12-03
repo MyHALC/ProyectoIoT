@@ -1,3 +1,5 @@
+from controllers.identidad_controller import IdentidadesController
+from db.mysql.repositorio import RepositorioIdentidades
 import os
 import secrets
 
@@ -278,10 +280,7 @@ class UsuariosController:
         # ============================
 
         try:
-            session_id = crear_sesion(
-                tipo_cuenta="usuario",
-                id_pub=resultado.id_pub
-            )
+            session_id = IdentidadesController.crear_sesion("usuario", resultado.id_pub, db)
 
         except RedisError as error:
             raise HTTPException(
@@ -343,6 +342,14 @@ class UsuariosController:
             )
 
         return UsuarioResponse(**dict(fila))
+
+    def registrar(self, datos, db, responsable=None):
+        # Conecta el alta con nuestra confianza sin quitar crear_usuario().
+        return IdentidadesController('usuario').registrar(datos, db, responsable)
+
+    @staticmethod
+    def listar(db):
+        return [entidad.publica() for entidad in RepositorioIdentidades(db).listar('usuario')]
 
 
 usuarios_controller = UsuariosController()

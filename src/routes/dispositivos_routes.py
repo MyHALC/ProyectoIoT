@@ -102,3 +102,48 @@ def listar_dispositivos(
     return dispositivos_controller.listar_dispositivos(
         datos, db
     )
+
+# Integración del reto, HMAC y sesiones conservando las rutas del ZIP.
+from fastapi import APIRouter, Depends
+
+from sqlalchemy.orm import Session
+
+from controllers.autenticacion_controller import AutenticacionController
+
+from controllers.sesiones_controller import SesionesController
+
+from db.sql import obtener_db
+
+from schemas.cifrado_schema import PeticionCifrada, PeticionLoginCifrada, RespuestaCifrada
+
+from schemas.peticiones import SolicitudReto
+
+autenticacion = AutenticacionController()
+
+@router.post('/registro/', response_model=RespuestaCifrada)
+def integracion_registrar(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    # Procesa primero la sesión y el cifrado antes de delegar esta operación.
+    return SesionesController().procesar_peticion(datos, db, 'registrar_dispositivo')
+
+@router.post('/reto/')
+def integracion_reto(datos: SolicitudReto, db: Session = Depends(obtener_db)):
+    return autenticacion.reto(db, 'dispositivo', datos.id_cliente)
+
+@router.post('/autenticar/', response_model=RespuestaCifrada)
+def integracion_login(datos: PeticionLoginCifrada, db: Session = Depends(obtener_db)):
+    return autenticacion.iniciar(db, 'dispositivo', datos)
+
+from schemas.cifrado_schema import PeticionCifrada
+
+from controllers.sesiones_controller import SesionesController
+
+@router.post('/por-id', response_model=RespuestaCifrada)
+def integracion_consultar_dispositivo(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'dispositivo_por_id')
+
+@router.post('/por-administrador', response_model=RespuestaCifrada)
+def integracion_consultar_por_administrador(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'dispositivos_por_admin')
+
+from routes.integracion_routes import RutasIntegracion
+RutasIntegracion.conectar(router)

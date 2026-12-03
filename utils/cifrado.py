@@ -1,53 +1,64 @@
-"""Comunicación cifrada entre el frontend y el backend.
+"""Comunicación cifrada entre el frontend (Flask) y el backend de Luis (FastAPI).
 
-Formato (igual para petición y respuesta):
+Compatible con src/middleware/cifrado.py y src/schemas/cifrado_schema.py del backend.
 
-    Texto plano:  la estructura normal del endpoint, en JSON.
-                  p. ej. {"id": 3, "identificador": "ESP32-01", "estado": "activo"}
+Formato:
+    Texto plano:  un objeto JSON {} con lo que pide o responde el endpoint.
 
-    En el cable:  {"datos_cifrados": "<token Fernet>"}
+    Login:        {"pl_c": "<base64>", "iv": "<base64>", "id_cliente": <id_pub>}
+                  llave = Sub del usuario
+    Genérico:     {"pl_c": "<base64>", "iv": "<base64>"}  + cookie iot_sid
+                  llave = llave de sesión
+    Respuesta:    {"pl_c": "<base64>", "iv": "<base64>"}
 
-El token es Fernet (AES-128-CBC + HMAC-SHA256, en base64 url-safe) del JSON en UTF-8.
-Ambos lados usan la misma LLAVE_SECRETA del .env. Para generarla:
-    python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+Cifrado: AES-GCM, IV aleatorio de 12 bytes en cada mensaje, AAD = id_pub como texto.
+Este módulo no sabe de dónde salen las llaves: se le pasan como bytes.
 """
+import base64
 import json
 import os
 
-from cryptography.fernet import Fernet, InvalidToken
-
-CAMPO = "datos_cifrados"
-
-
-def _fernet():
-    llave = os.getenv("LLAVE_SECRETA")
-    if not llave:
-        raise RuntimeError("Define LLAVE_SECRETA en .env (la misma que usa el backend).")
-    return Fernet(llave.encode())
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 
-def cifrar_datos(datos) -> str:
-    """dict/list -> JSON -> token cifrado (str)."""
-    texto_plano = json.dumps(datos, ensure_ascii=False, default=str)
-    return _fernet().encrypt(texto_plano.encode("utf-8")).decode()
+def crear_aad(id_pub) -> bytes:
+    """Igual que en el backend: 2791890037 -> b"2791890037"."""
+    return str(id_pub).encode("utf-8")
 
 
-def descifrar_datos(token: str):
-    """token cifrado (str) -> dict/list. ValueError si el token no es válido."""
+def empaquetar(datos: dict, llave: bytes, id_pub) -> dict:
+    """dict -> {"pl_c", "iv"} listo para mandar al backend."""
+    if not isinstance(datos, dict):
+        raise ValueError("Los datos deben ser un objeto JSON {}.")
+    pl = json.dumps(datos).encode("utf-8")                   # dict -> texto JSON -> bytes
+    iv = os.urandom(12)                                      # IV nuevo en cada mensaje (nunca repetirlo)
+    pl_c = AESGCM(llave).encrypt(iv, pl, crear_aad(id_pub))
+    return {
+        "pl_c": base64.b64encode(pl_c).decode("ascii"),      # bytes -> Base64 -> texto
+        "iv": base64.b64encode(iv).decode("ascii"),
+    }
+
+
+def empaquetar_login(datos: dict, sub: bytes, id_cliente: int) -> dict:
+    """Igual que empaquetar, pero agrega id_cliente para que el backend encuentre la Sub."""
+    paquete = empaquetar(datos, sub, id_cliente)
+    paquete["id_cliente"] = id_cliente
+    return paquete
+
+
+def desempaquetar(paquete: dict, llave: bytes, id_pub) -> dict:
+    """{"pl_c", "iv"} recibido del backend -> dict original."""
     try:
-        texto_plano = _fernet().decrypt(token.encode())
-    except (InvalidToken, AttributeError) as e:
-        raise ValueError("Los datos cifrados no son válidos o la llave no coincide.") from e
-    return json.loads(texto_plano.decode("utf-8"))
-
-
-def empaquetar(datos) -> dict:
-    """Respuesta/petición de un endpoint -> sobre {"datos_cifrados": ...} listo para enviar."""
-    return {CAMPO: cifrar_datos(datos)}
-
-
-def desempaquetar(sobre):
-    """Sobre recibido -> estructura original del endpoint."""
-    if not isinstance(sobre, dict) or not isinstance(sobre.get(CAMPO), str):
-        raise ValueError(f'Se esperaba un JSON con la forma {{"{CAMPO}": "..."}}.')
-    return descifrar_datos(sobre[CAMPO])
+        pl_c = base64.b64decode(paquete["pl_c"], validate=True)
+        iv = base64.b64decode(paquete["iv"], validate=True)
+    except (KeyError, TypeError, ValueError) as e:
+        raise ValueError('Se esperaba un JSON con la forma {"pl_c": "...", "iv": "..."}.') from e
+    try:
+        pl = AESGCM(llave).decrypt(iv, pl_c, crear_aad(id_pub))
+    except (InvalidTag, ValueError) as e:
+        raise ValueError("El mensaje fue alterado o la llave no corresponde.") from e
+    datos = json.loads(pl)
+    if not isinstance(datos, dict):
+        raise ValueError("Lo descifrado no es un objeto JSON {}.")
+    return datos

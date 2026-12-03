@@ -1,18 +1,18 @@
-import hashlib
-import hmac
 import secrets
 import time
 from cryptography.exceptions import InvalidTag
 from fastapi import HTTPException
 from config import config
 from db.mysql.repositorio import RepositorioIdentidades
+# Utiliza nuestra gestión de creación, consulta y cierre de sesiones.
 from seguridad.sesiones import RepositorioSesiones
-from seguridad.cifrado import cifrar_generico, descifrar_generico
-from schemas.identidad import RegistroDispositivo, RegistroPersona
-from schemas.peticiones import PeticionSesion
+# Usa el cifrado original con la llave recuperada de nuestra sesión.
+from seguridad.cifrado import cifrar_con_sesion, descifrar_con_sesion
 from seguridad.auditoria import Auditoria
-from seguridad.confianza import Confianza
 from seguridad.protocolo import Protocolo
+# Valida el contenido de la petición después de descifrarlo.
+from schemas.sesion_schema import PeticionSesion
+from schemas.identidad import RegistroDispositivo, RegistroPersona
 from .administradores_controller import AdministradoresController
 from .dispositivos_controller import DispositivosController
 from .registros_iot_controller import RegistrosIoTController
@@ -20,123 +20,139 @@ from .usuarios_controller import UsuariosController
 
 
 class SesionesController:
-    def comunicar(self, paquete, db, accion_requerida=None):
-        #Busca la sesión, valida la petición, ejecuta y devuelve la respuesta cifrada.
+    @staticmethod
+    def iniciar(entidad, llave_identidad):
+        # Recibe la identidad aprobada y entrega su sesión cifrada.
         repo = RepositorioSesiones()
-        id_sesion = paquete.id_sesion
-        sesion = repo.obtener(id_sesion)
+        # Genera y guarda la sesión de la identidad ya autenticada.
+        sesion = repo.crear(entidad)
+        try:
+            # Cifra la entrega con la llave de identidad; la de sesión queda dentro.
+            respuesta = Protocolo.paquete(sesion, llave_identidad)
+        # Si no se pudo preparar la entrega, retira la sesión recién creada.
+        except Exception:
+            repo.cerrar(sesion['id_sesion'], {'tipo_cuenta': entidad.tipo, 'id_pub': entidad.id_pub})
+            raise
+        # Registra el evento sin incluir ninguna llave.
+        Auditoria.registrar('sesion_creada', metodo=config.modo,
+                           tipo=entidad.tipo, id_cliente=entidad.id_pub)
+        return respuesta
+
+    def procesar_peticion(self, paquete, db, accion_requerida=None):
+        # Consulta, descifra, valida, ejecuta y responde.
+        repo = RepositorioSesiones()
+        # Busca la sesión usando el ID exterior del paquete.
+        sesion = repo.obtener(paquete.id_sesion)
+        # Impide procesar el contenido si no hay una sesión válida.
         if sesion is None:
             raise HTTPException(401, detail='Sesión inválida o vencida.')
+        # Reconstruye la petición y obtiene la identidad asociada antes de operar.
+        entidad, peticion = self._reconstruir_peticion(paquete, sesion, db, accion_requerida)
 
-        entidad, peticion = self._abrir_peticion(paquete, sesion, db, accion_requerida)
-        self._registrar_peticion(repo, id_sesion, peticion, sesion)
+        # Avanza el contador antes de ejecutar la acción.
+        estado = repo.registrar_peticion(paquete.id_sesion, peticion.contador_peticion)
+        # Un contador repetido o atrasado no vuelve a ejecutar la operación.
+        if estado == 0:
+            raise HTTPException(409, detail='Contador de petición ya utilizado.')
+        # La sesión dejó de estar disponible durante la comprobación.
+        if estado < 0:
+            raise HTTPException(401, detail='Sesión vencida.')
 
         try:
-            ok, resultado = self.operar(peticion, entidad, db, sesion)
+            # Delega la operación y conserva su resultado para la respuesta.
+            ok, resultado = self._ejecutar_accion(peticion, entidad, db, sesion)
+        # Convierte los datos inválidos de la operación en un resultado de fallo.
         except ValueError:
-            ok = False
-            resultado = 'Los datos de la operación no son válidos.'
-
-        # Cifrar antes de cerrar: el cierre retira la llave de sesión de Redis.
-        respuesta = self._cifrar_respuesta(id_sesion, peticion, entidad, ok, resultado)
+            ok, resultado = False, 'Los datos de la operación no son válidos.'
+        # Prepara la respuesta cifrada mientras la llave sigue en Redis.
+        respuesta = self._cifrar_respuesta(peticion, ok, resultado)
         if peticion.accion == 'salir':
-            repo.cerrar(id_sesion, sesion)
+            # Borra la sesión después de cifrar la confirmación de salida.
+            repo.cerrar(paquete.id_sesion, sesion)
             Auditoria.registrar('sesion_cerrada', tipo=entidad.tipo, id_cliente=entidad.id_pub)
+        # Registra la acción atendida y si tuvo éxito.
         Auditoria.registrar('operacion', tipo=entidad.tipo, id_cliente=entidad.id_pub,
                            accion=peticion.accion, ok=ok)
         return respuesta
 
+    # Descifra y valida el contenido; todavía no ejecuta la operación.
     @staticmethod
-    def _abrir_peticion(paquete, sesion, db, accion_requerida):
-        """Comprueba la identidad y descifra los datos antes de aceptarlos."""
-        error = HTTPException(401, detail='Petición cifrada inválida.')
+    def _reconstruir_peticion(paquete, sesion, db, accion_requerida):
         try:
-            repo_identidades = RepositorioIdentidades(db)
-            entidad = repo_identidades.por_id(sesion['tipo'], int(sesion['id_cliente']))
-            llave = Confianza.llave(entidad)
-            huella_actual = hashlib.sha256(llave).hexdigest()
-
-            if entidad.id_priv != int(sesion['id_priv']):
-                raise error
-            if not hmac.compare_digest(huella_actual, sesion['huella']):
-                raise error
-
-            contenido = descifrar_generico(paquete.id_sesion, paquete.pl_c, paquete.iv)
-            datos = Protocolo.leer_json(contenido)
-            peticion = PeticionSesion.model_validate(datos)
-
-            if peticion.id_sesion != paquete.id_sesion:
-                raise error
-            if peticion.servidor != config.servidor:
-                raise error
-            if peticion.id_cliente != entidad.id_pub:
-                raise error
-            if peticion.tipo != entidad.tipo:
-                raise error
+            # Recupera la llave de Redis y llama al descifrado original.
+            contenido = descifrar_con_sesion(paquete.id_sesion, paquete.pl_c, paquete.iv)
+            # Convierte el contenido a JSON y exige nuestro esquema de sesión.
+            peticion = PeticionSesion.model_validate(Protocolo.leer_json(contenido))
+            # Los datos declarados deben corresponder a la sesión de Redis.
+            if (peticion.id_sesion, peticion.id_cliente, peticion.tipo, peticion.servidor) != (
+                    paquete.id_sesion, sesion['id_pub'], sesion['tipo_cuenta'], config.servidor):
+                raise ValueError('La petición no corresponde a la sesión.')
+            # Acepta mensajes emitidos hasta 60 segundos antes o después.
             if abs(time.time() - peticion.emitida) > 60:
-                raise error
+                raise ValueError('Petición fuera de tiempo.')
+            # Las rutas de consulta y cierre exigen su acción específica.
             if accion_requerida and peticion.accion != accion_requerida:
-                raise error
+                raise ValueError('La acción no corresponde al endpoint.')
+            # Reutiliza la consulta SQL para obtener la identidad vinculada a Redis.
+            entidad = RepositorioIdentidades(db).por_id(sesion['tipo_cuenta'], sesion['id_pub'])
+            if entidad is None:
+                raise ValueError('Identidad no encontrada.')
+        # Un formato incorrecto o un fallo de autenticidad rechaza el paquete.
         except (ValueError, TypeError, KeyError, InvalidTag):
-            raise error from None
+            raise HTTPException(401, detail='Petición cifrada inválida.') from None
         return entidad, peticion
 
     @staticmethod
-    def _registrar_peticion(repo, id_sesion, peticion, sesion):
-        """Solo deja ejecutar una vez cada identificador de petición."""
-        estado = repo.consumir_peticion(id_sesion, peticion.peticion_id, sesion['epoca'])
-        if estado == 0:
-            raise HTTPException(409, detail='Petición ya utilizada.')
-        if estado < 0:
-            raise HTTPException(401, detail='Sesión vencida.')
-
-    @staticmethod
-    def _cifrar_respuesta(id_sesion, peticion, entidad, ok, resultado):
-        respuesta = {
-            'proposito': 'comunicacion',
-            'direccion': 'respuesta',
-            'servidor': config.servidor,
-            'id_sesion': id_sesion,
-            'id_cliente': entidad.id_pub,
-            'tipo': entidad.tipo,
-            'peticion_id': peticion.peticion_id,
-            'ok': ok,
-            'resultado': resultado,
-        }
+    def _cifrar_respuesta(peticion, ok, resultado):
+        # Conserva el contexto validado; acción y datos pertenecen a la petición.
+        # Conserva los identificadores; omite los datos propios de la entrada.
+        respuesta = peticion.model_dump(exclude={'accion', 'datos', 'emitida'})
+        # Añade el resultado y lo distingue de una petición.
+        respuesta.update(direccion='respuesta', ok=ok, resultado=resultado)
+        # Genera un IV nuevo para este cifrado.
         iv = secrets.token_bytes(12)
-        cifrado = cifrar_generico(id_sesion, Protocolo.json(respuesta), iv)
+        # Cifra el JSON con la llave de sesión mediante el módulo original.
+        cifrado = cifrar_con_sesion(peticion.id_sesion, Protocolo.json(respuesta), iv)
         if cifrado is None:
             raise HTTPException(401, detail='Sesión inválida o vencida.')
+        # Representa el cifrado y el IV como texto para enviarlos en JSON.
         return {'pl_c': Protocolo.base64(cifrado), 'iv': Protocolo.base64(iv)}
 
-    def operar(self, pl, entidad, db, registro):
-        """Mantiene los permisos de cada acción y delega en su controlador."""
-        peticion = pl
-        accion = peticion.accion
-        datos = peticion.datos
+    def _ejecutar_accion(self, peticion, entidad, db, sesion):
+        # Delega las acciones existentes y conserva sus permisos.
+        # Lee la acción y los datos que ya superaron la validación.
+        accion, datos = peticion.accion, peticion.datos
+        # Delega las lecturas y sus permisos al controlador de telemetría.
         if accion == 'registrar_lectura':
             return True, RegistrosIoTController.registrar(datos, entidad)
         if accion == 'ultima_lectura':
             return True, RegistrosIoTController.ultima(datos, entidad, db)
+        # Devuelve los datos recibidos para demostrar la comunicación cifrada.
         if accion == 'eco':
             return True, datos
+        # Prepara la confirmación; el cierre real ocurre después de cifrarla.
         if accion == 'salir':
             return True, {'mensaje': 'Sesión cerrada.'}
+        # Devuelve tipo, ID público y vencimiento; no devuelve la llave.
         if accion == 'sesion_actual':
-            return True, {'tipo': entidad.tipo, 'id_pub': entidad.id_pub, 'expira': int(registro['expira'])}
+            return True, {'tipo': entidad.tipo, 'id_pub': entidad.id_pub, 'expira': int(sesion['expira'])}
+        # Delega la representación pública del perfil de la persona.
         if accion == 'perfil' and entidad.tipo != 'dispositivo':
             return True, entidad.publica()
+        # Las acciones restantes requieren una identidad de administrador.
         if entidad.tipo != 'administrador':
             return False, 'Operación no autorizada.'
-
+        # Reutiliza los listados existentes, sin implementar otras consultas aquí.
         if accion == 'usuarios':
             return True, UsuariosController.listar(db)
         if accion == 'dispositivos':
             return True, DispositivosController().listar(db)
         if accion == 'registrar_dispositivo':
-            registro_dispositivo = RegistroDispositivo.model_validate(datos)
-            return True, DispositivosController().registrar(registro_dispositivo, db, entidad)
+            # Valida los datos del alta antes de llamar al controlador existente.
+            registro = RegistroDispositivo.model_validate(datos)
+            return True, DispositivosController().registrar(registro, db, entidad)
         if accion == 'registrar_administrador':
-            registro_persona = RegistroPersona.model_validate(datos)
-            return True, AdministradoresController().registrar(registro_persona, db, entidad)
+            # Valida los datos del administrador antes de delegar su registro.
+            registro = RegistroPersona.model_validate(datos)
+            return True, AdministradoresController().registrar(registro, db, entidad)
         return False, 'Operación no autorizada.'

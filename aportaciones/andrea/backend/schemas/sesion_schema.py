@@ -1,0 +1,34 @@
+# Contenido JSON de una petición de sesión, después de descifrarla.
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class PeticionSesion(BaseModel):
+    # Rechaza campos desconocidos y conversiones automáticas de tipos.
+    model_config = ConfigDict(extra='forbid', strict=True)
+
+    # Operación solicitada; el contador creciente detecta reenvíos sin guardar cada ID.
+    # Limita los nombres de acción; el controlador comprueba sus permisos.
+    accion: Literal['perfil', 'usuarios', 'eco', 'salir', 'sesion_actual',
+                    'registrar_dispositivo', 'registrar_administrador',
+                    'dispositivos', 'registrar_lectura', 'ultima_lectura']
+    # Recibe los parámetros particulares de la operación.
+    datos: dict = Field(default_factory=dict)
+    # Número creciente que Redis compara con el último aceptado para esta sesión.
+    contador_peticion: int = Field(ge=1, le=9223372036854775807)
+    # Recibe la hora de emisión en segundos para comprobar su antigüedad.
+    emitida: int
+
+    # Contexto que debe coincidir con la sesión y el servidor.
+    # Exige el formato del ID de sesión que genera el servidor.
+    id_sesion: str = Field(pattern=r'^[A-Za-z0-9_-]{43}$')
+    # Identifica públicamente al cliente vinculado a la sesión.
+    id_cliente: int = Field(ge=1, le=4294967295)
+    # Distingue los tres tipos de cliente admitidos.
+    tipo: Literal['usuario', 'administrador', 'dispositivo']
+    # Debe coincidir con el servidor configurado en el backend.
+    servidor: str
+    # Distingue la comunicación de los mensajes de login y entrega.
+    proposito: Literal['comunicacion']
+    # Impide tratar una respuesta cifrada como una nueva petición.
+    direccion: Literal['peticion']

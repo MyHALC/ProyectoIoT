@@ -25,3 +25,13 @@ def reto(datos: SolicitudReto, db: Session = Depends(obtener_db)):
 @router.post('/login/', response_model=RespuestaCifrada)
 def login(datos: PeticionLoginCifrada, db: Session = Depends(obtener_db)):
     return autenticacion.iniciar(db, 'usuario', datos)
+
+
+# Operaciones nuevas del ZIP: conservan nuestro canal cifrado y anti-reenvio.
+from schemas.cifrado_schema import PeticionCifrada, RespuestaCifrada
+from controllers.sesiones_controller import SesionesController
+
+
+@router.post('/por-correo', response_model=RespuestaCifrada)
+def consultar_usuario(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'usuario_por_correo')

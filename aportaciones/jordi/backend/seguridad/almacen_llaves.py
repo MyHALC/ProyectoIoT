@@ -10,6 +10,25 @@ import base64
 
 
 class AlmacenLlaves:
+    @contextmanager
+    def actualizar_aliases(self, anteriores, nuevos, identidad):
+        # Conserva la llave al cambiar usuario/correo y recupera los archivos si falla SQL.
+        nuevos = {a.strip().lower() for a in nuevos if a}
+        retirados = {}
+        try:
+            with self.instalar(nuevos, identidad):
+                for alias in {a.strip().lower() for a in anteriores if a} - nuevos:
+                    guardada = self.cargar(alias)
+                    if guardada and guardada['id_cliente'] == identidad['id_cliente']:
+                        ruta = self.ruta(alias)
+                        retirados[ruta] = ruta.read_bytes()
+                        ruta.unlink()
+                yield
+        except BaseException:
+            for ruta, contenido in retirados.items():
+                self.escribir(ruta, contenido)
+            raise
+
     def __init__(self, tipo):
         if tipo not in Protocolo.tipos:
             raise ValueError('Tipo de almacén inválido.')

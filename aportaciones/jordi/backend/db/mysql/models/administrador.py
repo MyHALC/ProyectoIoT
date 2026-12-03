@@ -39,7 +39,6 @@ class Administrador(Base):
         server_default=text("CURRENT_TIMESTAMP")
     )
 
-    # Solo el administrador máster tiene este indicador: 0 permite revisar el alta; 1 la bloquea.
-    instalacion_asegurada: Mapped[int | None] = mapped_column(
-        TINYINT(1), nullable=True, server_default=text("NULL")
+    es_master: Mapped[int] = mapped_column(
+        TINYINT(1), nullable=False, server_default=text("0")
     )

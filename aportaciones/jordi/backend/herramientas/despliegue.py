@@ -14,7 +14,7 @@ from config import config
 from db.comprobaciones import comprobar_redis, error_mariadb
 from db.sql import obtener_engine
 from db.mysql.esquema import EsquemaIoT2
-from db.mysql.models import Administrador, Contrasena, Correo, DispositivoRegistrado, DispositivoSeguridad
+from db.mysql.models import Administrador, Contrasena, Correo, DispositivoRegistrado, DispositivoSeguridad, Instalacion
 from db.mysql.repositorio import RepositorioIdentidades
 from seguridad.cifrado import ProtectorLlaves, contexto_identidad
 from seguridad.almacen_llaves import AlmacenLlaves
@@ -58,8 +58,8 @@ class Despliegue:
 
     @staticmethod
     def administrador_master(db):
-        """Busca la cuenta que tiene el indicador de instalación."""
-        consulta = select(Administrador).where(Administrador.instalacion_asegurada.is_not(None))
+        """Busca al master y comprueba su relacion con la instalacion."""
+        consulta = select(Administrador).where(Administrador.es_master == 1)
         filas = list(db.scalars(consulta))
 
         if len(filas) > 1:
@@ -69,7 +69,9 @@ class Despliegue:
                 raise ValueError('Hay administradores sin identificar al máster. Debe asignarse el indicador a su cuenta existente.')
             return None
 
-        if filas[0].instalacion_asegurada not in (0, 1):
+        instalacion = db.get(Instalacion, 1)
+        if (instalacion is None or instalacion.instalacion_asegurada not in (0, 1)
+                or instalacion.id_priv_admin_master != filas[0].id_priv):
             raise ValueError('El indicador de instalación es inconsistente; no se modificó la instancia.')
         master = RepositorioIdentidades(db).componer('administrador', filas[0])
         if master is None:
@@ -100,21 +102,22 @@ class Despliegue:
         repo = RepositorioIdentidades(db)
         contrasena_protegida = Contrasenas.guardar(datos.contrasena)
         admin = repo.crear_persona('administrador', datos, contrasena_protegida)
-        admin.fila.instalacion_asegurada = 1
+        admin.fila.es_master = 1
+        db.add(Instalacion(id_install=1, instalacion_asegurada=1, id_priv_admin_master=admin.id_priv))
         Confianza(db).establecer(admin, despliegue=True)
         print('Administrador máster creado y vinculado. Identificador público:', admin.id_pub)
         return admin.id_pub
 
     def reinstalar(self, db, master):
         """Pide autorizacin y permite conservar o reemplazar al máster."""
-        if master.fila.instalacion_asegurada != 0:
+        if db.get(Instalacion, 1).instalacion_asegurada != 0:
             raise ValueError('La instalación está asegurada. No se permite reinstalar.')
         responsable = Consola.administrador(db)
         if responsable.id_priv != master.id_priv:
             raise ValueError('Solo el administrador máster puede autorizar esta reinstalación.')
         respuesta = input('¿Conservar los datos del administrador máster? [S/n]: ').strip().lower()
         if respuesta in ('', 's', 'si', 'sí'):
-            master.fila.instalacion_asegurada = 1
+            db.get(Instalacion, 1).instalacion_asegurada = 1
             db.commit()
             print('Datos y llaves conservados. Instalación asegurada.')
             return None
@@ -140,7 +143,11 @@ class Despliegue:
             repo = RepositorioIdentidades(db)
             contrasena_protegida = Contrasenas.guardar(datos.contrasena)
             nuevo = repo.crear_persona('administrador', datos, contrasena_protegida)
-            nuevo.fila.instalacion_asegurada = 1
+            nuevo.fila.es_master = 1
+            instalacion = db.get(Instalacion, 1)
+            instalacion.id_priv_admin_master = nuevo.id_priv
+            instalacion.instalacion_asegurada = 1
+            db.flush()
             # Los dispositivos siguen registrados al máster que administra la instalación.
             db.execute(update(DispositivoRegistrado).where(DispositivoRegistrado.id_priv_admin == master.id_priv)
                        .values(id_priv_admin=nuevo.id_priv))
@@ -170,7 +177,7 @@ class Despliegue:
             comprobar_redis()
             return self._crear_master(db, datos)
 
-        if master.fila.instalacion_asegurada == 1:
+        if db.get(Instalacion, 1).instalacion_asegurada == 1:
             print('La instalación está asegurada. No se permite reinstalar. El proceso termina.')
             return None
 
@@ -190,7 +197,7 @@ class Despliegue:
                 raise RuntimeError('Otro despliegue está en curso.')
             conn.commit()
             try:
-                EsquemaIoT2(engine).preparar()
+                EsquemaIoT2(engine).verificar()
                 with Session(bind=conn, expire_on_commit=False) as db:
                     return self._revisar_instalacion(db, datos, interactivo)
             finally:

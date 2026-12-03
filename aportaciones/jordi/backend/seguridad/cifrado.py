@@ -10,11 +10,11 @@ descifrar = modulo_cifrado.descifrar
 
 
 def cifrar_con_contexto(llave, pl, iv, contexto):
-    return AESGCM(llave).encrypt(iv, pl, contexto)
+    return modulo_cifrado.cifrar(llave, pl, iv, contexto)
 
 
 def descifrar_con_contexto(llave, pl_c, iv, contexto):
-    return AESGCM(llave).decrypt(iv, pl_c, contexto)
+    return modulo_cifrado.descifrar(llave, pl_c, iv, contexto)
 
 
 def decodificar(llave):
@@ -56,29 +56,33 @@ def obtener_llave_usuario(db, id_cliente, tipo='usuario'):
 
 
 def obtener_llave_sesion(id_sesion):
-    from db.redis.session_repository import obtener_sesion
+    from db.redis.session_repository import obtener_sesion, _clave
+    from db.redis.connection import redis_client
     registro = obtener_sesion(id_sesion)
-    llave = registro.get('llave_sesion') if registro else None
+    llave = redis_client.hget(_clave(id_sesion), 'llave_sesion') if registro else None
     if llave is None:
         return None
+    # Abre la llave protegida en Redis con la maestra y el ID de esta sesión.
     return ProtectorLlaves(config.maestra).abrir(llave, contexto_sesion(id_sesion))
+
 
 
 def cifrar_login(db, id_cliente, pl, iv, tipo='usuario'):
     llave = obtener_llave_usuario(db, id_cliente, tipo)
-    return None if llave is None else cifrar(llave, pl, iv)
+    return None if llave is None else cifrar(llave, pl, iv, modulo_cifrado.crear_aad(id_cliente))
+
 
 
 def descifrar_login(db, id_cliente, pl_c, iv, tipo='usuario'):
     llave = obtener_llave_usuario(db, id_cliente, tipo)
-    return None if llave is None else descifrar(llave, pl_c, iv)
+    return None if llave is None else descifrar(llave, pl_c, iv, modulo_cifrado.crear_aad(id_cliente))
 
 
-def cifrar_generico(id_sesion, pl, iv):
-    llave = obtener_llave_sesion(id_sesion)
-    return None if llave is None else cifrar(llave, pl, iv)
+
+def cifrar_con_sesion(id_sesion, pl, iv):
+    return modulo_cifrado.cifrar_generico(id_sesion, pl, iv)
 
 
-def descifrar_generico(id_sesion, pl_c, iv):
-    llave = obtener_llave_sesion(id_sesion)
-    return None if llave is None else descifrar(llave, pl_c, iv)
+
+def descifrar_con_sesion(id_sesion, pl_c, iv):
+    return modulo_cifrado.descifrar_generico(id_sesion, pl_c, iv)

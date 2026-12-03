@@ -48,21 +48,31 @@ class ClienteBackend:
             ok, respuesta = self.peticion(f'/api/{grupo}/{ruta}/', paquete)
             if not ok:
                 return False, respuesta
-            Protocolo.abrir_sesion(respuesta, identidad, tipo)
+            # Verifica la entrega recibida tras aprobarse la autenticación.
+            Protocolo.descifrar_sesion(respuesta, identidad, tipo)
+            # Devuelve la entrega cifrada para que el cliente la conserve.
             return True, {'inicio': respuesta, 'alias': alias, 'tipo': tipo}
         except (ValueError, OSError, KeyError, TypeError, InvalidTag):
             return False, 'No se pudo preparar la autenticación. Revisa la vinculación y la llave local.'
 
     def comunicar(self, token, accion, datos=None):
         try:
+            # Reutiliza el almacén del cliente para abrir sus datos de sesión.
             identidad = AlmacenLlaves(token['tipo']).cargar(token['alias'])
-            sesion = Protocolo.abrir_sesion(token['inicio'], identidad, token['tipo'])
-            paquete, pid = Protocolo.peticion(sesion, accion, datos)
+            # Recupera ID, llave y vencimiento desde la entrega guardada.
+            sesion = Protocolo.descifrar_sesion(token['inicio'], identidad, token['tipo'])
+            # Prepara la petición cifrada y conserva el contador para comprobar la respuesta.
+            paquete, contador = Protocolo.construir_peticion(sesion, accion, datos)
             ruta = self.rutas_telemetria.get(accion, '/api/comunicacion/')
+            # Envía el paquete al endpoint correspondiente.
             ok, respuesta = self.peticion(ruta, paquete)
             if not ok:
                 return False, respuesta
-            salida = Protocolo.abrir_respuesta(respuesta, sesion, pid)
+            # Descifra el resultado y lo vincula con el mensaje enviado.
+            salida = Protocolo.descifrar_respuesta(respuesta, sesion, contador)
+            # Entrega al resto de la aplicación el resultado ya validado.
+            if salida['ok'] and accion == 'actualizar_perfil':
+                token['alias'] = salida['resultado']['correo']
             return salida['ok'], salida['resultado']
         except (ValueError, OSError, KeyError, TypeError, InvalidTag):
             return False, 'Sesión inválida o vencida.'

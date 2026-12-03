@@ -45,15 +45,5 @@ class LoginHmac(LoginBase):
     firma: str = Field(pattern=r'^[0-9a-f]{64}$')
 
 
-class PeticionSesion(ModeloEstricto):
-    proposito: Literal['comunicacion']
-    direccion: Literal['peticion']
-    servidor: str
-    id_cliente: int = Field(ge=1, le=4294967295)
-    tipo: Tipo
-    id_sesion: str = Field(pattern=r'^[A-Za-z0-9_-]{43}$')
-    emitida: int
-    peticion_id: str = Field(pattern=r'^[0-9a-f]{48}$')
-    accion: Literal['perfil', 'usuarios', 'eco', 'salir', 'sesion_actual', 'registrar_dispositivo',
-                    'registrar_administrador', 'dispositivos', 'registrar_lectura', 'ultima_lectura']
-    datos: dict = Field(default_factory=dict)
+# Compatibilidad con la ruta de importación anterior.
+from .sesion_schema import PeticionSesion

@@ -3,10 +3,22 @@ import hashlib
 import hmac
 import json
 import secrets
+import threading
 import time
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from .cifrado import cifrar, descifrar, decodificar
+
+_contador_lock = threading.Lock()
+_ultimo_contador = 0
+
+
+def _nuevo_contador():
+    global _ultimo_contador
+    # Usa nanosegundos y garantiza avance entre llamadas de este proceso.
+    with _contador_lock:
+        _ultimo_contador = max(time.time_ns(), _ultimo_contador + 1)
+        return _ultimo_contador
 
 
 class Protocolo:
@@ -24,15 +36,18 @@ class Protocolo:
     @classmethod
     def paquete(cls, datos, llave, **identificador):
         iv = secrets.token_bytes(12)
-        cuerpo = cifrar(llave, cls.json(datos), iv)
+        cuerpo = cifrar(llave, cls.json(datos), iv, str(datos['id_cliente']).encode('utf-8'))
         return {**identificador, 'pl_c': cls.base64(cuerpo), 'iv': cls.base64(iv)}
 
     @classmethod
-    def abrir(cls, paquete, llave):
+    def abrir(cls, paquete, llave, id_cliente=None):
         iv = base64.b64decode(paquete['iv'], validate=True)
         if len(iv) != 12:
             raise ValueError('IV inválido.')
-        return cls.leer_json(descifrar(llave, base64.b64decode(paquete['pl_c'], validate=True), iv))
+        publico = id_cliente if id_cliente is not None else paquete.get('id_cliente')
+        if publico is None:
+            raise ValueError('Falta el identificador para comprobar el AAD.')
+        return cls.leer_json(descifrar(llave, base64.b64decode(paquete['pl_c'], validate=True), iv, str(publico).encode('utf-8')))
 
     @staticmethod
     def leer_json(cuerpo):
@@ -45,13 +60,13 @@ class Protocolo:
     def firma(cls, llave, tipo, mensaje):
         if tipo not in cls.tipos:
             raise ValueError('Tipo de identidad inválido.')
-        info = cls.json(['IoT-Hogar/auth-hmac/v2', cls.servidor, tipo])
+        info = cls.json(['IoT-Hogar/auth-hmac/v3', cls.servidor, tipo])
         llave_hmac = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(llave)
         return hmac.digest(llave_hmac, cls.json(mensaje), hashlib.sha256).hex()
 
     @classmethod
     def login(cls, identidad, tipo, config, contrasena=None, reto=None):
-        if config.get('servidor') != cls.servidor or config.get('version') != 2 or config.get('metodo') not in ('reto', 'hmac'):
+        if config.get('servidor') != cls.servidor or config.get('version') != 3 or config.get('metodo') not in ('reto', 'hmac'):
             raise ValueError('Configuración de autenticación incompatible.')
         publico = identidad['id_cliente']
         llave = decodificar(identidad['llave'])
@@ -70,30 +85,42 @@ class Protocolo:
         return cls.paquete(datos, llave, id_cliente=publico)
 
     @classmethod
-    def abrir_sesion(cls, respuesta, identidad, tipo):
-        datos = cls.abrir(respuesta, decodificar(identidad['llave']))
+    def descifrar_sesion(cls, respuesta, identidad, tipo):
+        # Abre la entrega con la llave de identidad para recuperar la sesión.
+        datos = cls.abrir(respuesta, decodificar(identidad['llave']), identidad['id_cliente'])
+        # Comprueba dueño, tipo, servidor, propósito y vencimiento de la entrega.
         if (datos['proposito'] != 'inicio-sesion' or datos['id_cliente'] != identidad['id_cliente']
                 or datos['tipo'] != tipo or datos['servidor'] != cls.servidor or datos['expira'] <= time.time()):
             raise ValueError('Respuesta de sesión inválida.')
+        # Exige una llave de sesión válida de 32 bytes en Base64.
         decodificar(datos['llave_sesion'])
+        # Devuelve los datos que el cliente usará en las siguientes operaciones.
         return datos
 
     @classmethod
-    def peticion(cls, sesion, accion, datos=None):
+    def construir_peticion(cls, sesion, accion, datos=None):
+        # Evita construir otro mensaje si la sesión ya venció.
         if sesion['expira'] <= time.time():
             raise ValueError('Sesión vencida.')
-        peticion_id = secrets.token_hex(24)
+        # Genera un contador creciente para que Redis no acumule IDs de mensajes.
+        contador_peticion = _nuevo_contador()
+        # Prepara la operación y los datos que el servidor reconstruirá.
         plano = {'proposito': 'comunicacion', 'direccion': 'peticion', 'servidor': cls.servidor,
                  'id_cliente': sesion['id_cliente'], 'tipo': sesion['tipo'], 'id_sesion': sesion['id_sesion'],
-                 'emitida': int(time.time()), 'peticion_id': peticion_id, 'accion': accion, 'datos': datos or {}}
-        return cls.paquete(plano, decodificar(sesion['llave_sesion']), id_sesion=sesion['id_sesion']), peticion_id
+                 'emitida': int(time.time()), 'contador_peticion': contador_peticion,
+                 'accion': accion, 'datos': datos or {}}
+        # Cifra con la llave de sesión; solo deja su ID fuera del contenido.
+        return cls.paquete(plano, decodificar(sesion['llave_sesion']), id_sesion=sesion['id_sesion']), contador_peticion
 
     @classmethod
-    def abrir_respuesta(cls, respuesta, sesion, peticion_id):
-        datos = cls.abrir(respuesta, decodificar(sesion['llave_sesion']))
+    def descifrar_respuesta(cls, respuesta, sesion, contador_peticion):
+        # Abre el resultado con la llave de sesión conservada por el cliente.
+        datos = cls.abrir(respuesta, decodificar(sesion['llave_sesion']), sesion['id_cliente'])
+        # Comprueba que la respuesta corresponda a esta sesión y a este mensaje.
         if (datos['proposito'] != 'comunicacion' or datos['direccion'] != 'respuesta'
                 or datos['servidor'] != cls.servidor or datos['id_sesion'] != sesion['id_sesion']
                 or datos['id_cliente'] != sesion['id_cliente'] or datos['tipo'] != sesion['tipo']
-                or datos['peticion_id'] != peticion_id):
+                or datos['contador_peticion'] != contador_peticion):
             raise ValueError('La respuesta no corresponde a la petición.')
+        # Devuelve el resultado después de validar su correspondencia.
         return datos

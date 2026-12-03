@@ -69,7 +69,7 @@ class Confianza:
                     for direccion, emisor, receptor in (('servidor', servidor, cliente), ('cliente', cliente, servidor)):
                         reto = {'proposito': 'alta', 'direccion': direccion, 'id_cliente': entidad.id_pub,
                                 'tipo': entidad.tipo, 'nonce': secrets.token_hex(32)}
-                        if Protocolo.abrir(Protocolo.paquete(reto, emisor), receptor) != reto:
+                        if Protocolo.abrir(Protocolo.paquete(reto, emisor), receptor, entidad.id_pub) != reto:
                             raise ValueError('No se pudo verificar la llave del cliente.')
                 entidad.seguridad.llave_hmac_cifrada = protegida
                 entidad.fila.activo = 1

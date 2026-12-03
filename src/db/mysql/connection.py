@@ -7,10 +7,9 @@ from sqlalchemy import URL, create_engine
 from sqlalchemy.orm import sessionmaker
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-ENV_FILE = PROJECT_ROOT / ".env"
+BASE_DIR = Path(__file__).resolve().parents[2]
 
-load_dotenv(ENV_FILE)
+load_dotenv(BASE_DIR / ".env")
 
 
 @lru_cache(maxsize=1)

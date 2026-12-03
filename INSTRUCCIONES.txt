@@ -1,0 +1,58 @@
+PROYECTO IOT PARA COMPARTIR
+
+ESTRUCTURA
+src/ contiene el servidor que en el equipo original está en backend/.
+frontend/ contiene la aplicación Flask y sus vistas.
+requirements.txt reúne las dependencias del servidor y del frontend.
+Se mantiene la estructura principal ProyectoIoT/src del ZIP de referencia.
+No se ha modificado el código de funcionamiento al empaquetarlo.
+
+PREPARACIÓN EN CADA EQUIPO
+1. Instalar Python compatible con requirements.txt y crear un entorno virtual
+   en la carpeta ProyectoIoT. Se puede crear desde PyCharm.
+2. Con ese entorno activo y desde ProyectoIoT, ejecutar:
+   python -m pip install -r requirements.txt
+3. Tener instalados y activos MariaDB, Redis y MongoDB. Este ZIP no instala
+   sus servicios ni utiliza WSL. Cada compañero configura sus propios accesos.
+4. En una base NUEVA y vacía, importar src/iot2.sql con un cliente de MariaDB.
+   Es una exportación de las 11 tablas actuales SIN filas, cuentas ni contraseñas.
+   Incluye instalacion, definida en los modelos pero omitida en el SQL del ZIP
+   de referencia. No añade tablas a las que ya utiliza el proyecto actual.
+   No ejecutar este archivo sobre una instalación existente sin revisarlo.
+5. Copiar .env.example a src/.env y completar DB_USER y DB_PASSWORD con los
+   accesos propios de MariaDB. Ajustar las direcciones de los servicios si
+   corresponde. No copiar llaves maestras o almacenes privados de otros equipos.
+6. En una terminal con el entorno activo, entrar en src y ejecutar:
+   python -m herramientas.despliegue
+   El despliegue genera la llave maestra y solicita los datos del administrador
+   máster. La contraseña no se muestra mientras se escribe.
+   Estos datos NO vienen creados en el ZIP.
+7. Para preparar o comprobar la colección de telemetría de MongoDB, desde src:
+   python -m herramientas.mantenimiento preparar-mongo
+   Usar este comando con la instancia de MongoDB propia del equipo.
+
+EJECUCIÓN
+Servidor, desde ProyectoIoT/src:
+   python index.py
+Frontend, en otra terminal desde ProyectoIoT/frontend:
+   python app.py
+Acceder a http://127.0.0.1:5000
+Para acceso del administrador: http://127.0.0.1:5000/admin
+
+ALTAS Y PRUEBAS POSTERIORES
+Desde src, las herramientas cuentas.py, confianza.py y dispositivos.py
+mantienen las altas y la vinculación de identidades del proyecto actual.
+Los modos reto y HMAC se seleccionan con AUTENTICACION_MODO en src/.env.
+La llave compartida la gestiona el cliente Python; no se escribe en el login.
+
+ARCHIVOS INIT
+Se omitieron 11 __init__.py vacíos o con solo comentarios.
+Se conservan src/db/mysql/models/__init__.py y
+src/db/mongodb/models/__init__.py porque importan los modelos necesarios.
+Python permite las demás carpetas como paquetes de espacio de nombres.
+
+NO INCLUIDO
+Entornos virtuales, configuración real .env, llaves, almacenes de identidades,
+sesiones guardadas, filas de bases de datos, registros de auditoría, cachés,
+archivos de PyCharm, historial Git, documentos y AppAngular.
+La instalación original permanece intacta.

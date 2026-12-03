@@ -3,7 +3,7 @@ import secrets
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError, InvalidHashError
 from redis.exceptions import RedisError
-from seguridad.cifrado import config
+from config import config
 from seguridad.sesiones import RepositorioSesiones
 from seguridad.cifrado import ProtectorLlaves, contexto_identidad, decodificar
 from .almacen_llaves import AlmacenLlaves

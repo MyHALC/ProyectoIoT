@@ -5,13 +5,17 @@ from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
 from threading import Lock
+from time import monotonic
 
+from pymongo.errors import PyMongoError
 
+from db.mongo import eventos_auditoria
 
 
 class Auditoria:
     lock = Lock()
     logger = logging.getLogger('iot2.auditoria')
+    reintento_mongo = 0
     campos_publicos = frozenset({'metodo', 'ruta', 'estado', 'tipo', 'id_cliente', 'accion', 'ok', 'responsable'})
 
     @classmethod
@@ -28,3 +32,12 @@ class Auditoria:
         registro = {k: v for k, v in campos.items() if k in cls.campos_publicos}
         registro.update(fecha=fecha, evento=evento)
         cls.logger.info(json.dumps({**registro, 'fecha': fecha.isoformat()}))
+        if monotonic() < cls.reintento_mongo:
+            return
+        try:
+            eventos_auditoria().insert_one(registro)
+        except (PyMongoError, ValueError):
+            with cls.lock:
+                if monotonic() >= cls.reintento_mongo:
+                    cls.reintento_mongo = monotonic() + 15
+                    logging.getLogger(__name__).warning('MongoDB no disponible. La auditoría se conserva en el archivo local.')

@@ -2,7 +2,7 @@ import hmac
 import time
 from cryptography.exceptions import InvalidTag
 from fastapi import HTTPException
-from seguridad.cifrado import config
+from config import config
 from db.mysql.repositorio import RepositorioIdentidades
 from seguridad.autenticacion import AutenticacionPendiente
 from .sesiones_controller import SesionesController

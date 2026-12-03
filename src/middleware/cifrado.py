@@ -7,9 +7,8 @@ from sqlalchemy import select
 from db.mysql.models import Usuario, Administrador, Contrasena
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from db.redis.connection import redis_client
-from db.redis.session_repository import _clave, obtener_sesion
+from db.redis.session_repository import obtener_sesion
 
-# La llave maestra se valida en el despliegue y al iniciar el servidor.
 '''
 ````````````````````Funciones micelaneas para uso general dentro del módulo de cifrado````````````````````
 '''
@@ -17,20 +16,22 @@ from db.redis.session_repository import _clave, obtener_sesion
 def crear_aad(id_pub):                                                  # AAD: amarra el mensaje al id_pub de su dueño
     return str(id_pub).encode("utf-8")                                  # 2791890037 -> b"2791890037"
 
-def cifrar(llave, pl, iv, aad):                                         # Cifra con AES-GCM; el aad entra en el tag pero no se cifra
+def cifrar(llave, pl, iv, aad=None):                                         # Cifra con AES-GCM; el aad entra en el tag pero no se cifra
     aesgcm = AESGCM(llave)
     texto_cifrado = aesgcm.encrypt(iv, pl, aad)
     return texto_cifrado
 
-def descifrar(llave, pl_c, iv, aad):                                    # Descifra con AES-GCM; si el aad no coincide lanza InvalidTag
+def descifrar(llave, pl_c, iv, aad=None):                                    # Descifra con AES-GCM; si el aad no coincide lanza InvalidTag
     aesgcm = AESGCM(llave)
     pl = aesgcm.decrypt(iv, pl_c, aad)
     return pl
+
 
 def obtener_llave_usuario(db, id_cliente, tipo_cuenta):
     # Reutiliza el almacenamiento protegido de identidades, incluidos dispositivos.
     from seguridad.cifrado import obtener_llave_usuario as recuperar
     return recuperar(db, id_cliente, tipo_cuenta)
+
 
 def obtener_llave_sesion(id_sesion):
     from seguridad.cifrado import obtener_llave_sesion as recuperar

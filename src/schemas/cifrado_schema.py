@@ -5,7 +5,7 @@ from pydantic import (BaseModel,ConfigDict,Field,field_validator)
 # PAQUETE CIFRADO COMPARTIDO
 # ============================
 
-class PaqueteCifrado(BaseModel):
+class PaqueteCifrado(BaseModel):    
     model_config = ConfigDict(extra="forbid")       # No permitir campos extra en el modelo es decir, solo se aceptan los campos definidos en la clase
     pl_c: bytes = Field(..., min_length=17, max_length=4096) # Texto cifrado en bytes, longitud mínima 17 bytes y máxima 4096 bytes
     iv: bytes = Field(..., min_length=12, max_length=12) # Vector de inicialización (IV) en bytes, longitud fija de 12
@@ -17,7 +17,7 @@ class PaqueteCifrado(BaseModel):
         return valor
 
 # ============================
-# PETICIÓN DE LOGIN CIFRADA
+# PETICIÓN DE LOGIN CIFRADA     
 # ============================
 
 class PeticionLoginCifrada(PaqueteCifrado):
@@ -27,9 +27,9 @@ class PeticionLoginCifrada(PaqueteCifrado):
 # PETICIÓN GENÉRICA CIFRADA
 # ============================
 
-class PeticionCifrada(PaqueteCifrado):                  # Body genérico: solo {pl_c, iv}
-    pass                                                # El id de sesión viaja en la cookie iot_sid, no en el body
-    id_sesion: str = Field(pattern=r'^[A-Za-z0-9_-]{43}$')
+class PeticionCifrada(PaqueteCifrado):
+
+    id_sesion: str = Field(..., min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$")
 
 # ============================
 # RESPUESTA CIFRADA

@@ -2,6 +2,7 @@ from redis.exceptions import AuthenticationError, RedisError, ResponseError
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
+from db.mongo import coleccion_registros_iot
 from db.redis.connection import redis_client
 from db.sql import obtener_engine
 
@@ -41,9 +42,4 @@ def comprobar_redis():
 
 
 def comprobar_mongodb():
-    from fastapi import HTTPException
-    from controllers.registros_iot_controller import verificar_conexion_mongo
-    try:
-        return verificar_conexion_mongo()
-    except HTTPException as error:
-        raise RuntimeError(error.detail) from None
+    coleccion_registros_iot()

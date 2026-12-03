@@ -10,7 +10,7 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from pydantic import ValidationError
-from seguridad.cifrado import config
+from config import config
 from db.comprobaciones import comprobar_redis, error_mariadb
 from db.sql import obtener_engine
 from db.mysql.esquema import EsquemaIoT2

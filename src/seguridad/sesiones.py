@@ -6,7 +6,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from redis.exceptions import WatchError
-from seguridad.cifrado import config
+from config import config
 from db.redis.connection import redis_client
 from db.redis import session_repository as sesiones, redis_repository as cache
 from db.redis.auth_repository import RepositorioAutenticacion

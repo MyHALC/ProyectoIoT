@@ -5,11 +5,10 @@ if __package__ in (None, ''):
 
 import argparse
 import json
-import os
-from pathlib import Path
 from pymongo.errors import PyMongoError
 from sqlalchemy import inspect, select, func
-from seguridad.cifrado import config
+from config import config
+from db.mongo import eventos_auditoria
 from db.sql import obtener_engine, obtener_sessionmaker
 from db.mysql.base import Base
 from db.mysql.repositorio import RepositorioIdentidades
@@ -21,12 +20,15 @@ from seguridad.sesiones import RepositorioSesiones
 class Inspeccion:
     @staticmethod
     def auditoria():
-        # Lee el mismo historial local que escribe Auditoria.registrar().
-        carpeta = Path(os.getenv('IOT_LOG_DIR', str(Path(__file__).resolve().parents[1] / 'logs')))
-        ruta = carpeta / 'auditoria.jsonl'
-        if ruta.is_file():
-            for linea in ruta.read_text(encoding='utf-8').splitlines()[-10:]:
-                print(linea)
+        campos = {campo: 1 for campo in (*Auditoria.campos_publicos, 'fecha', 'evento')}
+        campos['_id'] = 0
+        try:
+            with eventos_auditoria().find({}, campos).sort('_id', -1).limit(10) as cursor:
+                for evento in cursor:
+                    print(json.dumps(evento, ensure_ascii=False, default=str))
+        except (PyMongoError, ValueError):
+            print('MongoDB no disponible. Consulta backend/logs/auditoria.jsonl.')
+            return 1
         return 0
 
     @staticmethod

@@ -33,8 +33,9 @@ class Identidad:
         datos = {'id_pub': self.id_pub, 'activo': bool(self.fila.activo), 'nombre': self.info.nombre}
         if self.tipo == 'dispositivo':
             return {**datos, 'tipo_disp': self.info.tipo_disp}
+        datos['contra_cambiada'] = self.seguridad.contra_cambiada
         if self.tipo == 'administrador':
-            datos.update(es_master=bool(self.fila.es_master), contra_cambiada=self.seguridad.contra_cambiada)
+            datos['es_master'] = bool(self.fila.es_master)
         return {**datos, 'usuario': self.fila.usuario, 'apellido': self.info.apellido, 'correo': self.correo,
                 'fecha_registro': self.fila.fecha_registro.isoformat() if self.fila.fecha_registro else None}
 

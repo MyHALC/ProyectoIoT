@@ -15,7 +15,10 @@ from controllers.aplicaciones_controller import (
 
 from schemas.aplicacion_schema import (
     AplicacionRegistroRequest,
-    AplicacionResponse
+    AplicacionResponse,
+    AplicacionActualizarRequest,
+    AplicacionActivoActualizar,
+    AplicacionActivoResponse
 )
 
 from db.redis.session_repository import SESSION_COOKIE
@@ -99,6 +102,58 @@ def consultar_aplicacion(
 
     return aplicaciones_controller.consultar_aplicacion(
         id_pub,
+        db,
+        session_id
+    )
+
+# ============================
+# ACTUALIZAR APLICACION
+# ============================
+
+@router.patch(
+    "/{id_pub}",
+    response_model=AplicacionResponse
+)
+def actualizar_aplicacion(
+    id_pub: int,
+    datos: AplicacionActualizarRequest,
+    request: Request,
+    db: Session = Depends(obtener_db)
+):
+
+    session_id = request.cookies.get(
+        SESSION_COOKIE
+    )
+
+    return aplicaciones_controller.actualizar_aplicacion(
+        id_pub,
+        datos,
+        db,
+        session_id
+    )
+
+# ============================
+# CAMBIAR ESTADO DE APLICACION
+# ============================
+
+@router.patch(
+    "/{id_pub}/activo",
+    response_model=AplicacionActivoResponse
+)
+def cambiar_estado_aplicacion(
+    id_pub: int,
+    datos: AplicacionActivoActualizar,
+    request: Request,
+    db: Session = Depends(obtener_db)
+):
+
+    session_id = request.cookies.get(
+        SESSION_COOKIE
+    )
+
+    return aplicaciones_controller.cambiar_estado_aplicacion(
+        id_pub,
+        datos,
         db,
         session_id
     )

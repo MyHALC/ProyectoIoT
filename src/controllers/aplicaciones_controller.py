@@ -22,7 +22,10 @@ from db.mysql.models import (
 
 from schemas.aplicacion_schema import (
     AplicacionRegistroRequest,
-    AplicacionResponse
+    AplicacionResponse,
+    AplicacionActualizarRequest,
+    AplicacionActivoActualizar,
+    AplicacionActivoResponse
 )
 
 
@@ -290,5 +293,195 @@ class AplicacionesController:
                 detail="No se pudo consultar la aplicación"
             ) from error
 
+
+    # ============================
+    # ACTUALIZAR APLICACION
+    # ============================
+
+    def actualizar_aplicacion(
+        self,
+        id_pub: int,
+        datos: AplicacionActualizarRequest,
+        db: Session,
+        session_id: str | None
+    ) -> AplicacionResponse:
+
+        # Verificar permisos de administrador master.
+        administradores_controller.validar_master(
+            session_id,
+            db
+        )
+
+        try:
+
+            # Buscar la aplicación por su identificador público.
+            aplicacion = db.scalar(
+                select(Aplicacion).where(
+                    Aplicacion.id_pub == id_pub
+                )
+            )
+
+            if aplicacion is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Aplicación no encontrada"
+                )
+
+            # Recuperar el registro de información.
+            info = db.get(
+                AplicacionInfo,
+                aplicacion.id_priv
+            )
+
+            if info is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Información de la aplicación no encontrada"
+                )
+
+            # ============================
+            # ACTUALIZAR NOMBRE
+            # ============================
+
+            if "nombre" in datos.model_fields_set:
+                info.nombre = datos.nombre
+
+            # ============================
+            # ACTUALIZAR ORIGEN CORS
+            # ============================
+
+            if "origen_cors" in datos.model_fields_set:
+
+                if datos.origen_cors is not None:
+
+                    origen_existente = db.scalar(
+                        select(AplicacionInfo.id_priv)
+                        .where(
+                            AplicacionInfo.origen_cors
+                            == datos.origen_cors,
+                            AplicacionInfo.id_priv
+                            != aplicacion.id_priv
+                        )
+                        .limit(1)
+                    )
+
+                    if origen_existente is not None:
+                        raise HTTPException(
+                            status_code=409,
+                            detail="El origen CORS ya está registrado"
+                        )
+
+                info.origen_cors = datos.origen_cors
+
+            # Enviar las modificaciones a MySQL.
+            db.flush()
+
+            # Recuperar el resultado usando la consulta existente.
+            consulta = (
+                self.consulta_aplicaciones()
+                .where(
+                    Aplicacion.id_pub == id_pub
+                )
+            )
+
+            fila = db.execute(
+                consulta
+            ).mappings().first()
+
+            if fila is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="No se pudo recuperar la aplicación"
+                )
+
+            resultado = AplicacionResponse(
+                **dict(fila)
+            )
+
+            db.commit()
+
+            return resultado
+
+        except HTTPException:
+
+            db.rollback()
+            raise
+
+        except IntegrityError as error:
+
+            db.rollback()
+
+            raise HTTPException(
+                status_code=409,
+                detail="Conflicto con los datos de la aplicación"
+            ) from error
+
+        except SQLAlchemyError as error:
+
+            db.rollback()
+
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo actualizar la aplicación"
+            ) from error
+
+    # ============================
+    # CAMBIAR ESTADO DE APLICACION
+    # ============================
+
+    def cambiar_estado_aplicacion(
+        self,
+        id_pub: int,
+        datos: AplicacionActivoActualizar,
+        db: Session,
+        session_id: str | None
+    ) -> AplicacionActivoResponse:
+
+        # Solo el administrador master puede cambiar el estado.
+        administradores_controller.validar_master(
+            session_id,
+            db
+        )
+
+        try:
+
+            # Buscar la aplicación por su ID público.
+            aplicacion = db.scalar(
+                select(Aplicacion).where(
+                    Aplicacion.id_pub == id_pub
+                )
+            )
+
+            if aplicacion is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Aplicación no encontrada"
+                )
+
+            # Actualizar mediante SQLAlchemy ORM.
+            aplicacion.activo = int(datos.activo)
+
+            resultado = AplicacionActivoResponse(
+                id_pub=aplicacion.id_pub,
+                activo=bool(aplicacion.activo)
+            )
+
+            db.commit()
+
+            return resultado
+
+        except HTTPException:
+
+            db.rollback()
+            raise
+
+        except SQLAlchemyError as error:
+
+            db.rollback()
+
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo actualizar el estado de la aplicación"
+            ) from error
 
 aplicaciones_controller = AplicacionesController()

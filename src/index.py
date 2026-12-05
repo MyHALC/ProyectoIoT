@@ -13,6 +13,8 @@ from routes.sesiones_routes import router as sesiones_routes
 
 from routes.instalacion_routes import  router as instalacion_routes
 
+from routes.aplicaciones_routes import router as aplicaciones_routes
+
 
 
 app = FastAPI(
@@ -81,6 +83,13 @@ app.include_router(
     prefix="/api/instalacion",
     tags=["Instalación"]
 )
+
+app.include_router(
+    aplicaciones_routes,
+    prefix="/api/aplicaciones",
+    tags=["Aplicaciones"]
+)
+
 @app.get("/")
 def inicio():
     return {

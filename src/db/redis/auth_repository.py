@@ -6,7 +6,7 @@ from db.redis.connection import redis_client
 
 
 class RepositorioAutenticacion:
-    def __init__(self, cache=None, prefijo="iot2:"):
+    def _init_(self, cache=None, prefijo="iot2:"):
         self.cache = cache if cache is not None else redis_client
         self.prefijo = prefijo
         self.epoca_clave = prefijo + "epoca"

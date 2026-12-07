@@ -39,8 +39,10 @@ class PeticionLoginFrontend(PeticionLoginCifrada):      # Body: {id_cliente, pl_
 # PETICIÓN GENÉRICA CIFRADA
 # ============================
 
-class PeticionCifrada(PaqueteCifrado):                  # Body genérico: solo {pl_c, iv}
-    pass                                                # El id de sesión viaja en la cookie iot_sid, no en el body
+class PeticionCifrada(PaqueteCifrado):
+    # Cada petición cifrada identifica la sesión en el paquete exterior.
+    id_sesion: str = Field(..., pattern=r"^[A-Za-z0-9_-]{43}$")
+
 
 # ============================
 # RESPUESTA CIFRADA

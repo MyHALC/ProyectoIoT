@@ -1,3 +1,4 @@
+from db.mysql.repositorio import RepositorioIdentidades
 import os
 import secrets
 
@@ -230,7 +231,7 @@ class UsuariosController:
                 Contrasena.id_priv_usuario == Usuario.id_priv
             )
             .where(
-                Correo.correo == datos.correo
+                Correo.correo == datos.correo if datos.correo is not None else Usuario.usuario == datos.usuario
             )
         )
 
@@ -278,10 +279,8 @@ class UsuariosController:
         # ============================
 
         try:
-            session_id = crear_sesion(
-                tipo_cuenta="usuario",
-                id_pub=resultado.id_pub
-            )
+            from controllers.identidad_controller import IdentidadesController
+            session_id = IdentidadesController.crear_sesion('usuario', resultado.id_pub, db)
 
         except RedisError as error:
             raise HTTPException(
@@ -290,6 +289,7 @@ class UsuariosController:
             ) from error
 
         return resultado, session_id
+
     # ============================
     # LISTAR USUARIOS
     # ============================
@@ -343,6 +343,19 @@ class UsuariosController:
             )
 
         return UsuarioResponse(**dict(fila))
+    def registrar(self, datos, db, responsable=None):
+        # El registro público queda pendiente de vinculación, igual que en el ZIP.
+        modelo = RegistroRequest.model_validate(datos.model_dump())
+        resultado = self.crear_usuario(modelo, db)
+        if responsable is not None:
+            from seguridad.confianza import Confianza
+            Confianza(db).establecer(RepositorioIdentidades(db).por_id('usuario', resultado.id_pub), responsable)
+        return resultado.model_dump(mode='json')
+    @staticmethod
+    def listar(db):
+        return [e.publica() for e in RepositorioIdentidades(db).listar('usuario')]
+
+
 
 
 usuarios_controller = UsuariosController()

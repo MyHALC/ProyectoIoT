@@ -1,19 +1,10 @@
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
+from schemas.usuario_schema import RegistroRequest
 
 
-class RegistroPersona(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-    nombre: str = Field(min_length=1, max_length=30)
-    apellido: str = Field(min_length=1, max_length=50)
-    usuario: str | None = Field(default=None, min_length=1, max_length=30)
-    correo: str = Field(min_length=5, max_length=254, pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-    contrasena: str = Field(min_length=4, max_length=128,
-                            validation_alias=AliasChoices('contrasena', 'contraseña'))
-
-    @field_validator('nombre', 'apellido', 'usuario', 'correo', mode='before')
-    @classmethod
-    def limpiar_datos_personales(cls, valor):
-        return valor.strip() if isinstance(valor, str) else valor
+class RegistroPersona(RegistroRequest):
+    # Despliegue y herramientas usan las mismas reglas del registro del ZIP.
+    pass
 
 
 class RegistroDispositivo(BaseModel):

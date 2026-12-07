@@ -70,17 +70,19 @@ aportaciones/raul/
 
 ## 3. Cómo conectarlo en `Experimental`
 
-1. **Dependencia:** asegurarse de tener `cryptography` en el `requirements.txt` raíz.
-2. **Variables en el `.env` local raíz** *(nunca subir `.env` a Git)*:
-   - `LLAVE_MAESTRA`: clave de 32 bytes codificada en Base64.
-   - `ORIGENES_CORS`: orígenes autorizados separados por coma (`<URL_FRONTEND_USERS>,<URL_FRONTEND_ADMIN>`).
+1. **Dependencias:** todas las dependencias de `backend/requirements.txt` ya coinciden con el `requirements.txt` raíz de `Experimental` (no requiere paquetes nuevos).
+2. **Variables en el `src/.env` local** *(nunca subir `.env` a Git)*:
+   - `LLAVE_MAESTRA`: clave de 32 bytes codificada en Base64 (la misma generada por `python -m herramientas.despliegue`).
+   - `ORIGENES_CORS`: orígenes autorizados separados por coma (ej. `http://127.0.0.1:5000,http://localhost:5000` o las URLs de los frontends).
+     > **Importante:** si `ORIGENES_CORS` queda vacío, el navegador bloqueará las peticiones CORS.
    - Opcionales: `APP_SESSION_TTL=7200`, `VERIFICACION_NONCE_TTL=300`.
 3. **Copiar los 6 módulos de `backend/` dentro de `src/`** (ninguno colisiona con archivos existentes de `Experimental`).
-4. **Registrar en `src/index.py`:**
+4. **Registrar en `src/index.py` (dentro de `Servidor.__init__`):**
+   - **Reemplazar** el `self.app.add_middleware(CORSMiddleware, ...)` fijo que ya trae `Experimental/src/index.py` por `configurar_cors(self.app)` (**no duplicar** dos `CORSMiddleware`).
+   - Al registrarse de forma global sobre `self.app`, **CORS aplica automáticamente a todos los endpoints** (`/api/usuarios`, `/api/administradores`, `/api/dispositivos`, `/api/sesiones`, `/api/comunicacion`, `/api/registros-iot`, `/api/instalacion`, `/api/perfil`, `/api/consumo_info_disp`, etc.) sin repetirlo en cada router.
 
 ```python
-from fastapi import Depends, FastAPI
-from db.redis.connection import redis_client
+from fastapi import Depends
 from middleware.cors_frontend import configurar_cors, registrar_verificacion_frontend
 from controllers.verificacion_frontend_controller import (
     verificar_frontend,
@@ -88,23 +90,24 @@ from controllers.verificacion_frontend_controller import (
     requerir_frontend_rol,
 )
 
-app = FastAPI(title="Servidor FastAPI", version="1.0")
-app.state.redis = redis_client
+# Dentro de Servidor.__init__(self) en src/index.py:
+# 1) Sustituir el bloque fijo self.app.add_middleware(CORSMiddleware, ...) por:
+configurar_cors(self.app)
 
-configurar_cors(app)
-registrar_verificacion_frontend(app)
+# 2) Registrar el endpoint de verificación:
+registrar_verificacion_frontend(self.app)
 
-# Ejemplo en routers existentes de Experimental:
-app.include_router(
-    administradores_routes,
+# 3) (Opcional) Proteger routers específicos con los filtros Depends:
+self.app.include_router(
+    administradores_routes.router,
     prefix="/api/administradores",
-    tags=["Administradores"],
+    tags=["administradores"],
     dependencies=[Depends(requerir_frontend_rol("admin", con_paquete=False))],
 )
-app.include_router(
-    usuarios_routes,
+self.app.include_router(
+    usuarios_routes.router,
     prefix="/api/usuarios",
-    tags=["Usuarios"],
+    tags=["usuarios"],
     dependencies=[Depends(verificar_sesion_app)],
 )
 ```

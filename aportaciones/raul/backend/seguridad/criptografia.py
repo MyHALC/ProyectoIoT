@@ -16,7 +16,8 @@ def obtener_maestra_servidor() -> bytes:
         raise RuntimeError("LLAVE_MAESTRA no está configurada en el entorno.")
 
     try:
-        llave = base64.b64decode(valor_b64, validate=True)
+        alt = b"-_" if ("-" in valor_b64 or "_" in valor_b64) else None
+        llave = base64.b64decode(valor_b64, altchars=alt, validate=True)
     except Exception as exc:
         raise RuntimeError("LLAVE_MAESTRA no tiene formato Base64 válido.") from exc
 

@@ -1,4 +1,15 @@
-# Aportación de Raúl (Backend): Módulo de Verificación Frontend
+# Aportaciones de Raúl (Backend)
+
+Esta carpeta organiza de forma separada las dos aportaciones de backend para la rama **`Experimental`**:
+
+| Carpeta | Módulo | Descripción |
+|---|---|---|
+| `backend/` + `tests/` | **Verificación de Peticiones Frontend** (`Issue #10` / `PR #6`) | Validación criptográfica AES-256-GCM + HMAC v2, CORS y anti-replay en Redis para peticiones desde `Frontend_EquipoIoT`. |
+| [`consumo_info_disp/`](./consumo_info_disp/README.md) | **Endpoint `/api/consumo_info_disp`** | Consumo de información de dispositivos IoT (última lectura e historial en MongoDB) con control de acceso por rol (`administrador` vs `usuario`) usando `usuarios_dispositivos`. |
+
+---
+
+## Módulo 1: Verificación Frontend (`backend/` + `tests/`)
 
 Módulo backend para la rama **`Experimental`** (`Issue #10` / `PR #6`), encargado de validar las peticiones provenientes del repositorio `Frontend_EquipoIoT` antes de entrar a los endpoints de FastAPI.
 
@@ -6,13 +17,13 @@ Módulo backend para la rama **`Experimental`** (`Issue #10` / `PR #6`), encarga
 
 ---
 
-## 1. Estructura en `aportaciones/raul/` (solo Backend + Pruebas)
+### 1. Estructura en `aportaciones/raul/` (ambos módulos separados)
 
 ```text
 aportaciones/raul/
 ├── README.md
-├── backend/
-│   ├── requirements.txt                               # Incluye `cryptography` requerido para AES-256-GCM
+├── backend/                                           # Módulo 1: Verificación Frontend
+│   ├── requirements.txt                               # Versiones fijadas según Experimental/requirements.txt
 │   ├── middleware/
 │   │   └── cors_frontend.py                           # CORSMiddleware dinámico (`ORIGENES_CORS`) + registro de router
 │   ├── seguridad/
@@ -25,8 +36,16 @@ aportaciones/raul/
 │   │   └── verificacion_frontend_controller.py        # Verificación completa + 3 filtros `Depends` reutilizables
 │   └── routes/
 │       └── verificacion_frontend_routes.py            # Endpoint `POST /api/verificacion-frontend/verificar`
-└── tests/
-    └── test_verificacion_frontend.py                  # 7 pruebas automatizadas (incluye concurrencia de 20 hilos en Redis)
+├── tests/                                             # Pruebas del Módulo 1
+│   └── test_verificacion_frontend.py                  # 7 pruebas automatizadas (incluye concurrencia de 20 hilos en Redis)
+└── consumo_info_disp/                                 # Módulo 2: Endpoint de consumo de información de dispositivos (ver su README.md)
+    ├── README.md
+    ├── requirements.txt
+    └── src/
+        ├── controllers/consumo_disp_controller.py
+        ├── db/mysql/usuario_dispositivo.py
+        ├── routes/consumo_disp_routes.py
+        └── schemas/consumo_disp_schema.py
 ```
 
 ---

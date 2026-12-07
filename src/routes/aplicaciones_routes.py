@@ -157,3 +157,45 @@ def cambiar_estado_aplicacion(
         db,
         session_id
     )
+
+# Adaptadores: las rutas delegan en los controladores y métodos del ZIP.
+from fastapi import Request, Response
+from controllers.autenticacion_controller import AutenticacionController
+from controllers.sesiones_controller import SesionesController
+from schemas.cifrado_schema import PeticionLoginCifrada, PeticionLoginFrontend, PeticionCifrada, RespuestaCifrada
+from schemas.peticiones import SolicitudReto
+from db.mysql.connection import obtener_db
+
+@router.post('/reto/')
+def integracion_reto(datos: SolicitudReto, db: Session = Depends(obtener_db)):
+    return AutenticacionController().reto(db, 'aplicacion', datos.id_cliente)
+
+@router.post('/autenticar/', response_model=RespuestaCifrada)
+def integracion_login(datos: PeticionLoginFrontend, response: Response, db: Session = Depends(obtener_db)):
+    return AutenticacionController().iniciar(db, 'aplicacion', datos, response)
+
+@router.post('/registro', response_model=RespuestaCifrada)
+def integracion_registro(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'registrar_aplicacion', id_cookie=request.cookies.get('iot_sid'))
+
+@router.post('/listar_aplicaciones', response_model=RespuestaCifrada)
+def integracion_listado(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'aplicaciones', id_cookie=request.cookies.get('iot_sid'))
+
+@router.post('/{id_pub}', response_model=RespuestaCifrada)
+def integracion_por_id(id_pub: int, datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'aplicacion_por_id', id_requerido=id_pub, id_cookie=request.cookies.get('iot_sid'))
+
+@router.patch('/{id_pub}', response_model=RespuestaCifrada)
+def integracion_actualizar(id_pub: int, datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'actualizar_aplicacion', id_requerido=id_pub, id_cookie=request.cookies.get('iot_sid'))
+
+@router.patch('/{id_pub}/activo', response_model=RespuestaCifrada)
+def integracion_estado(id_pub: int, datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'estado_aplicacion', id_requerido=id_pub, id_cookie=request.cookies.get('iot_sid'))
+
+
+from routes.integracion_routes import RutasIntegracion
+RutasIntegracion.conectar(router)
+
+router.routes.sort(key=lambda r: '{' in r.path)

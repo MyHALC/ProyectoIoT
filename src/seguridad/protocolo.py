@@ -12,6 +12,7 @@ from comunicacion_segura import com_segura
 
 _contador_lock = threading.Lock()
 _ultimo_contador = 0
+_AAD_IDENTIDAD = object()
 
 
 def _nuevo_contador():
@@ -24,7 +25,7 @@ def _nuevo_contador():
 
 class Protocolo:
     servidor = 'iot-hogar-local-v1'
-    tipos = {'usuario', 'administrador', 'dispositivo'}
+    tipos = {'usuario', 'administrador', 'dispositivo', 'aplicacion'}
 
     @staticmethod
     def json(datos):
@@ -35,20 +36,24 @@ class Protocolo:
         return base64.b64encode(datos).decode('ascii')
 
     @classmethod
-    def paquete(cls, datos, llave, **identificador):
+    def paquete(cls, datos, llave, *, aad=_AAD_IDENTIDAD, **identificador):
         plano, iv = com_segura.preparar_datos(datos)
-        cuerpo = cifrar(llave, plano, iv, str(datos['id_cliente']).encode('utf-8'))
+        if aad is _AAD_IDENTIDAD:
+            aad = str(datos['id_cliente']).encode('ascii')
+        cuerpo = cifrar(llave, plano, iv, aad)
         return {**identificador, **com_segura.armar_body(cuerpo, iv)}
 
     @classmethod
-    def abrir(cls, paquete, llave, id_cliente=None):
+    def abrir(cls, paquete, llave, id_cliente=None, *, aad=_AAD_IDENTIDAD):
         iv = base64.b64decode(paquete['iv'], validate=True)
         if len(iv) != 12:
             raise ValueError('IV inválido.')
         publico = id_cliente if id_cliente is not None else paquete.get('id_cliente')
-        if publico is None:
-            raise ValueError('Falta el identificador para comprobar el AAD.')
-        return cls.leer_json(descifrar(llave, base64.b64decode(paquete['pl_c'], validate=True), iv, str(publico).encode('utf-8')))
+        if aad is _AAD_IDENTIDAD:
+            if publico is None:
+                raise ValueError('Falta el identificador para comprobar el AAD.')
+            aad = str(publico).encode('ascii')
+        return cls.leer_json(descifrar(llave, base64.b64decode(paquete['pl_c'], validate=True), iv, aad))
 
     @staticmethod
     def leer_json(cuerpo):
@@ -66,13 +71,19 @@ class Protocolo:
         return hmac.digest(llave_hmac, cls.json(mensaje), hashlib.sha256).hex()
 
     @classmethod
-    def login(cls, identidad, tipo, config, contrasena=None, reto=None):
+    def login(cls, identidad, tipo, config, contrasena=None, reto=None, *, id_app=None, codigo_verificacion=None):
         if config.get('servidor') != cls.servidor or config.get('version') != 3 or config.get('metodo') not in ('reto', 'hmac'):
             raise ValueError('Configuración de autenticación incompatible.')
         publico = identidad['id_cliente']
         llave = decodificar(identidad['llave'])
         modo = config['metodo']
         datos = {'proposito': 'login', 'servidor': cls.servidor, 'id_cliente': publico, 'tipo': tipo, 'metodo': modo}
+        if tipo != 'dispositivo':
+            if id_app is None:
+                raise ValueError('Indica el ID público de la aplicación en id_app.')
+            datos['id_app'] = str(id_app)
+        if codigo_verificacion is not None:
+            datos['codigo_verificacion'] = codigo_verificacion
         if contrasena is not None:
             datos['contrasena'] = contrasena
         if modo == 'reto':
@@ -83,12 +94,17 @@ class Protocolo:
         else:
             datos.update(nonce=secrets.token_hex(32), emitida=int(time.time()), epoca=config['epoca'])
             datos['firma'] = cls.firma(llave, tipo, datos)
-        return cls.paquete(datos, llave, id_cliente=publico)
+        aad = None if tipo == 'dispositivo' else str(id_app).encode('ascii')
+        paquete = cls.paquete(datos, llave, aad=aad, id_cliente=publico)
+        if tipo != 'dispositivo':
+            paquete['id_app'] = str(id_app)
+        return paquete
 
     @classmethod
-    def descifrar_sesion(cls, respuesta, identidad, tipo):
+    def descifrar_sesion(cls, respuesta, identidad, tipo, *, id_app=None):
         # Abre la entrega con la llave de identidad para recuperar la sesión.
-        datos = cls.abrir(respuesta, decodificar(identidad['llave']), identidad['id_cliente'])
+        aad = None if tipo == 'dispositivo' else str(id_app).encode('ascii')
+        datos = cls.abrir(respuesta, decodificar(identidad['llave']), identidad['id_cliente'], aad=aad)
         # Comprueba dueño, tipo, servidor, propósito y vencimiento de la entrega.
         if (datos['proposito'] != 'inicio-sesion' or datos['id_cliente'] != identidad['id_cliente']
                 or datos['tipo'] != tipo or datos['servidor'] != cls.servidor or datos['expira'] <= time.time()):
@@ -100,8 +116,8 @@ class Protocolo:
 
     @classmethod
     def construir_peticion(cls, sesion, accion, datos=None):
-        # Evita construir otro mensaje si la sesión ya venció.
-        if sesion['expira'] <= time.time():
+        # Una sesión vencida solo puede intentar cerrar su registro; el servidor valida.
+        if sesion['expira'] <= time.time() and accion != 'salir':
             raise ValueError('Sesión vencida.')
         # Genera un contador creciente para que Redis no acumule IDs de mensajes.
         contador_peticion = _nuevo_contador()
@@ -111,12 +127,12 @@ class Protocolo:
                  'emitida': int(time.time()), 'contador_peticion': contador_peticion,
                  'accion': accion, 'datos': datos or {}}
         # Cifra con la llave de sesión; solo deja su ID fuera del contenido.
-        return cls.paquete(plano, decodificar(sesion['llave_sesion']), id_sesion=sesion['id_sesion']), contador_peticion
+        return cls.paquete(plano, decodificar(sesion['llave_sesion']), aad=None, id_sesion=sesion['id_sesion']), contador_peticion
 
     @classmethod
     def descifrar_respuesta(cls, respuesta, sesion, contador_peticion):
         # Abre el resultado con la llave de sesión conservada por el cliente.
-        datos = cls.abrir(respuesta, decodificar(sesion['llave_sesion']), sesion['id_cliente'])
+        datos = cls.abrir(respuesta, decodificar(sesion['llave_sesion']), sesion['id_cliente'], aad=None)
         # Comprueba que la respuesta corresponda a esta sesión y a este mensaje.
         if (datos['proposito'] != 'comunicacion' or datos['direccion'] != 'respuesta'
                 or datos['servidor'] != cls.servidor or datos['id_sesion'] != sesion['id_sesion']

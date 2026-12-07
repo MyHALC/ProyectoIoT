@@ -3,7 +3,7 @@ import secrets
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError, InvalidHashError
 from redis.exceptions import RedisError
-from config import config
+from seguridad.cifrado import config
 from seguridad.sesiones import RepositorioSesiones
 from seguridad.cifrado import ProtectorLlaves, contexto_identidad, decodificar
 from .almacen_llaves import AlmacenLlaves
@@ -54,6 +54,8 @@ class Confianza:
             if responsable is None or responsable.tipo != 'administrador':
                 raise ValueError('Se requiere un administrador autorizado.')
             self.llave(responsable)
+            if entidad.tipo in ('administrador', 'aplicacion') and not responsable.fila.es_master:
+                raise ValueError('Solo el máster puede vincular administradores o aplicaciones.')
         if entidad.fila not in self.db:
             raise ValueError('La identidad debe pertenecer a la sesión SQL actual.')
         llave = secrets.token_bytes(32) if llave is None else llave
@@ -81,12 +83,23 @@ class Confianza:
         Auditoria.registrar('confianza_establecida', tipo=entidad.tipo, id_cliente=entidad.id_pub,
                            responsable=responsable.id_pub if responsable else None)
 
+    @staticmethod
+    def preparar_llave(tipo, fila):
+        # Prepara la seguridad de tablas que no admiten una llave nula.
+        from types import SimpleNamespace
+        entidad = SimpleNamespace(tipo=tipo, id_priv=fila.id_priv, id_pub=fila.id_pub)
+        return ProtectorLlaves(config.maestra).proteger(secrets.token_bytes(32), contexto_identidad(entidad))
+
+
     def revocar(self, entidad, responsable):
         if responsable.tipo != 'administrador':
             raise ValueError('Se requiere un administrador autorizado.')
         self.llave(responsable)
+        if entidad.tipo in ('administrador', 'aplicacion') and not responsable.fila.es_master:
+            raise ValueError('Solo el máster puede revocar administradores o aplicaciones.')
         entidad.fila.activo = 0
-        entidad.seguridad.llave_hmac_cifrada = None
+        if entidad.tipo != 'aplicacion':
+            entidad.seguridad.llave_hmac_cifrada = None
         self.db.commit()
         self.invalidar(entidad)
         Auditoria.registrar('confianza_revocada', tipo=entidad.tipo, id_cliente=entidad.id_pub,

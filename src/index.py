@@ -95,3 +95,10 @@ def inicio():
     return {
         "mensaje": "Servidor funcionando"
     }
+
+# Arranque con comprobación de instalación, límites de peticiones y protocolo común.
+from integracion import Servidor, LimiteSolicitudes
+servidor = Servidor(app)
+
+if __name__ == '__main__':
+    servidor.ejecutar()

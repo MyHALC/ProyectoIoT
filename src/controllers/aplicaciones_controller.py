@@ -1,3 +1,5 @@
+from db.mysql.repositorio import RepositorioIdentidades
+from seguridad.confianza import Confianza
 import secrets
 
 from fastapi import HTTPException
@@ -144,10 +146,10 @@ class AplicacionesController:
                 origen_cors=datos.origen_cors
             )
 
-            # Seguridad pendiente de integración HMAC.
+            # Llave de identidad protegida con la maestra de la instalación.
             seguridad = AplicacionSeguridad(
                 id_priv=aplicacion.id_priv,
-                llave_hmac_cifrada=None
+                llave_hmac_cifrada=Confianza.preparar_llave('aplicacion', aplicacion)
             )
 
             # Registrar al administrador responsable.
@@ -162,7 +164,11 @@ class AplicacionesController:
                 registro
             ])
 
-            db.commit()
+            db.flush()
+            repo = RepositorioIdentidades(db)
+            entidad = repo.componer('aplicacion', aplicacion)
+            responsable = repo.componer('administrador', administrador)
+            Confianza(db).establecer(entidad, responsable, llave=Confianza.llave(entidad))
 
             # Recuperar la fecha generada por MySQL.
             db.refresh(registro)
@@ -198,6 +204,7 @@ class AplicacionesController:
                 status_code=503,
                 detail="No se pudo registrar la aplicación"
             ) from error
+
 
     # ============================
     # LISTAR APLICACIONES

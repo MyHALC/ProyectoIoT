@@ -6,6 +6,7 @@ from db.redis.connection import redis_client
 
 
 SESSION_TTL = 1800  # 30 minutos
+TIPOS_CUENTA = ("usuario", "administrador", "dispositivo", "aplicacion")
 SESSION_COOKIE = "iot_sid"
 COOKIE_PATH = "/api"
 
@@ -25,10 +26,12 @@ def _clave(session_id: str) -> str:
 
 def crear_sesion(
     tipo_cuenta: str,
-    id_pub: int
+    id_pub: int,
+    llave_sesion: str | None = None,
+    ttl: int = SESSION_TTL
 ) -> str:
 
-    if tipo_cuenta not in ("usuario", "administrador"):
+    if tipo_cuenta not in TIPOS_CUENTA:
         raise ValueError("Tipo de cuenta no válido")
 
     if id_pub <= 0:
@@ -37,17 +40,20 @@ def crear_sesion(
     session_id = secrets.token_urlsafe(32)
     clave = _clave(session_id)
 
+    datos = {"tipo_cuenta": tipo_cuenta, "id_pub": str(id_pub)}
+    if llave_sesion is not None:
+        if not isinstance(llave_sesion, str) or not llave_sesion:
+            raise ValueError("La llave de sesion debe ser texto no vacio")
+        datos["llave_sesion"] = llave_sesion
+
     with redis_client.pipeline(transaction=True) as pipe:
 
         pipe.hset(
             clave,
-            mapping={
-                "tipo_cuenta": tipo_cuenta,
-                "id_pub": str(id_pub)
-            }
+            mapping=datos
         )
 
-        pipe.expire(clave, SESSION_TTL)
+        pipe.expire(clave, ttl)
 
         pipe.execute()
 
@@ -73,7 +79,7 @@ def obtener_sesion(session_id: str) -> dict | None:
     except (KeyError, TypeError, ValueError):
         return None
 
-    if tipo_cuenta not in ("usuario", "administrador"):
+    if tipo_cuenta not in TIPOS_CUENTA:
         return None
 
     if id_pub <= 0:

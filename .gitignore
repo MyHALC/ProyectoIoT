@@ -52,3 +52,13 @@ htmlcov/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Datos privados generados por despliegue y confianza
+privado/
+privado_iot2/
+privado_dispositivos_iot2/
+privado_aplicaciones_iot2/
+*.key
+*.pem
+logs/
+.runtime/

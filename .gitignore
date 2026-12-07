@@ -52,3 +52,7 @@ htmlcov/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Almacenes locales de llaves del cliente (nunca subir)
+frontend/privado_iot2/
+privado_dispositivos_iot2/

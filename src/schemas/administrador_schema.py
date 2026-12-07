@@ -7,22 +7,15 @@ from pydantic import (
     field_validator
 )
 
+from schemas.usuario_schema import (                                   # Mismas reglas de correo, usuario y login que las personas usuario
+    CorreoBase,
+    LoginRequest,
+    PATRON_USUARIO
+)
 
-class AdministradorCorreoBase(BaseModel):
 
-    correo: str = Field(
-        ...,
-        min_length=5,
-        max_length=254,
-        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
-    )
-
-    @field_validator("correo", mode="before")
-    @classmethod
-    def normalizar_correo(cls, valor):
-        if isinstance(valor, str):
-            return valor.strip().lower()
-        return valor
+class AdministradorCorreoBase(CorreoBase):                              # Antes era una copia idéntica; ahora hereda la misma validación
+    pass
 
 
 class AdministradorRegistroRequest(AdministradorCorreoBase):
@@ -30,7 +23,8 @@ class AdministradorRegistroRequest(AdministradorCorreoBase):
     model_config = ConfigDict(extra="forbid")
 
     usuario: str = Field(
-        ..., min_length=3, max_length=30
+        ..., min_length=3, max_length=30,
+        pattern=PATRON_USUARIO                                          # Mismas reglas que el login, para que siempre pueda iniciar sesión
     )
 
     nombre: str = Field(
@@ -46,23 +40,22 @@ class AdministradorRegistroRequest(AdministradorCorreoBase):
     )
 
     @field_validator(
-        "usuario", "nombre", "apellido"
+        "usuario", "nombre", "apellido",
+        mode="before"
     )
     @classmethod
-    def limpiar_texto(cls, valor: str):
-        valor = valor.strip()
+    def limpiar_texto(cls, valor):
+        if isinstance(valor, str):
+            valor = valor.strip()
 
-        if not valor:
-            raise ValueError("El campo no puede estar vacío")
+            if not valor:
+                raise ValueError("El campo no puede estar vacío")
 
         return valor
 
 
-class AdministradorLoginRequest(AdministradorCorreoBase):
-
-    contrasena: str = Field(
-        ..., min_length=1
-    )
+class AdministradorLoginRequest(LoginRequest):                         # Login de administradores: nombre de usuario o correo + contraseña
+    pass
 
 
 class AdministradorConsultaCorreo(AdministradorCorreoBase):
@@ -129,7 +122,7 @@ class AdministradorPerfilActualizar(AdministradorCorreoBase):
 
     usuario: str = Field(
         ..., min_length=3, max_length=30,
-        pattern=r"^[A-Za-z0-9._-]+$"
+        pattern=PATRON_USUARIO
     )
 
     nombre: str = Field(
@@ -141,7 +134,7 @@ class AdministradorPerfilActualizar(AdministradorCorreoBase):
     )
 
     contrasena_actual: str = Field(
-        ..., min_length=1
+        ..., min_length=1, max_length=128
     )
 
     model_config = ConfigDict(
@@ -193,7 +186,7 @@ class AdministradorContrasenaPerfil(
 ):
 
     contrasena_actual: str = Field(
-        ..., min_length=1
+        ..., min_length=1, max_length=128
     )
 
 # ============================

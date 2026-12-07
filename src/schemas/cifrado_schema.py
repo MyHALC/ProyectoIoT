@@ -1,3 +1,4 @@
+
 import base64
 from pydantic import (BaseModel,ConfigDict,Field,field_validator)
 
@@ -5,7 +6,7 @@ from pydantic import (BaseModel,ConfigDict,Field,field_validator)
 # PAQUETE CIFRADO COMPARTIDO
 # ============================
 
-class PaqueteCifrado(BaseModel):    
+class PaqueteCifrado(BaseModel):
     model_config = ConfigDict(extra="forbid")       # No permitir campos extra en el modelo es decir, solo se aceptan los campos definidos en la clase
     pl_c: bytes = Field(..., min_length=17, max_length=4096) # Texto cifrado en bytes, longitud mínima 17 bytes y máxima 4096 bytes
     iv: bytes = Field(..., min_length=12, max_length=12) # Vector de inicialización (IV) en bytes, longitud fija de 12
@@ -17,19 +18,29 @@ class PaqueteCifrado(BaseModel):
         return valor
 
 # ============================
-# PETICIÓN DE LOGIN CIFRADA     
+# PETICIÓN DE LOGIN CIFRADA (DISPOSITIVOS, SIN AAD)
 # ============================
 
 class PeticionLoginCifrada(PaqueteCifrado):
     id_cliente: int = Field(..., ge=1)
 
 # ============================
+# PETICIÓN DE LOGIN DESDE EL FRONTEND (CON AAD)
+# ============================
+
+class PeticionLoginFrontend(PeticionLoginCifrada):      # Body: {id_cliente, pl_c, iv, id_app}; lo usan usuarios y administradores
+    id_app: str = Field(..., min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$") # Código de la aplicación que se usará como AAD; sin espacios ni acentos para que siempre dé los mismos bytes
+    @field_validator("id_app", mode="after")       # Después de validar el texto (longitud y caracteres)
+    @classmethod
+    def convertir_bytes(cls, valor):                # Lo entrega en bytes, que es como lo recibe AES-GCM
+        return valor.encode("ascii")                # El patrón solo permite ASCII, así que siempre da los mismos bytes
+
+# ============================
 # PETICIÓN GENÉRICA CIFRADA
 # ============================
 
-class PeticionCifrada(PaqueteCifrado):
-
-    id_sesion: str = Field(..., min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$")
+class PeticionCifrada(PaqueteCifrado):                  # Body genérico: solo {pl_c, iv}
+    pass                                                # El id de sesión viaja en la cookie iot_sid, no en el body
 
 # ============================
 # RESPUESTA CIFRADA

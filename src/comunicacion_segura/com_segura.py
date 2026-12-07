@@ -1,4 +1,3 @@
-
 '''
 Módulo de comunicación segura: puente entre el frontend y la API.
 - Caso login (sin sesión): enviar_info_login / consumir_info_login.
@@ -6,7 +5,8 @@ Módulo de comunicación segura: puente entre el frontend y la API.
 - Caso genérico (con sesión): enviar_info_generico / consumir_info_generico.
   El id_sesion viaja en la cookie iot_sid; el body solo lleva {pl_c, iv}.
 - En peticiones GET no hay body: solo se descifra la respuesta.
-- El AAD (id_pub) lo agrega el middleware.
+- El AAD del login es el código de la aplicación (id_app): se recibe como argumento y se valida con schema.
+- El caso genérico no lleva AAD (ya hay sesión).
 '''
 import json
 import os
@@ -15,10 +15,9 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from cryptography.exceptions import InvalidTag
 from db.mysql.models import Usuario, Administrador
-from seguridad.cifrado import (cifrar_login, descifrar_login,
-    cifrar_con_sesion as cifrar_generico, descifrar_con_sesion as descifrar_generico)
+from middleware.cifrado import cifrar_login, descifrar_login, cifrar_generico, descifrar_generico
 from schemas.cifrado_schema import PaqueteCifrado
-from schemas.com_segura_schema import MensajeJson
+from schemas.com_segura_schema import MensajeJson, CodigoAplicacion
 
 '''
 ````````````````````Funciones micelaneas````````````````````
@@ -39,9 +38,15 @@ def preparar_datos(datos):                                              # Valida
         mensaje = MensajeJson(contenido=datos)                          # Nuestro schema: debe ser un objeto JSON {}
     except ValidationError:
         raise ValueError("Los datos no son un objeto JSON {} válido")
-    pl = json.dumps(mensaje.contenido, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")                  # Diccionario -> texto JSON -> bytes
+    pl = json.dumps(mensaje.contenido).encode("utf-8")                  # Diccionario -> texto JSON -> bytes
     iv = os.urandom(12)                                                 # IV nuevo en cada cifrado
     return pl, iv
+
+def validar_id_app(id_app):                                             # Valida el código de la aplicación con nuestro schema
+    try:
+        return CodigoAplicacion(id_app=id_app).id_app                   # Texto válido -> bytes listos para usarse como AAD
+    except ValidationError:
+        raise ValueError("El código de la aplicación (id_app) no es válido")
 
 def armar_body(pl_c, iv):                                               # Convierte el resultado del cifrado en el body JSON
     if pl_c is None:                                                    # El middleware no encontró la llave
@@ -72,25 +77,26 @@ def leer_datos(pl):                                                     # Convie
 '''
 ````````````````````Caso login````````````````````
 '''
-def enviar_info_login(datos, db, tipo_cuenta):                          # Cifra los datos del login con la Sub de la cuenta
+def enviar_info_login(datos, db, tipo_cuenta, id_app):                  # Cifra los datos del login con la Sub de la cuenta
+    aad = validar_id_app(id_app)                                        # El código de la aplicación se recibe, no se crea
     pl, iv = preparar_datos(datos)
     usuario = datos.get("usuario")                                      # El usuario viene en los datos del login
-    id_cliente = datos.get("id_cliente")
-    if id_cliente is None:
-        if usuario is None:
-            raise ValueError("El login debe incluir 'usuario' o 'id_cliente'")
-        id_cliente = obtener_id_cliente(db, usuario, tipo_cuenta)
+    if usuario is None:
+        raise ValueError("El login debe incluir 'usuario'")
+    id_cliente = obtener_id_cliente(db, usuario, tipo_cuenta)           # Consulta a la BD: usuario -> id_pub
     if id_cliente is None:
         raise ValueError("Usuario no encontrado")
-    pl_c = cifrar_login(db, id_cliente, pl, iv, tipo_cuenta)            # Middleware: cifra con la Sub
+    pl_c = cifrar_login(db, id_cliente, tipo_cuenta, pl, iv, aad)       # Middleware: cifra con la Sub y el AAD
     body = armar_body(pl_c, iv)
     body["id_cliente"] = id_cliente                                     # El backend necesita el id para buscar la Sub
+    body["id_app"] = id_app                                             # El backend necesita el código para usarlo como AAD
     return body
 
-def consumir_info_login(respuesta, id_cliente, db, tipo_cuenta):        # Descifra la respuesta del login con la Sub
+def consumir_info_login(respuesta, id_cliente, db, tipo_cuenta, id_app):  # Descifra la respuesta del login con la Sub
+    aad = validar_id_app(id_app)                                        # El mismo código con el que se envió el login
     paquete = abrir_respuesta(respuesta)
     try:
-        pl = descifrar_login(db, id_cliente, paquete.pl_c, paquete.iv, tipo_cuenta)  # Middleware: descifra con la Sub
+        pl = descifrar_login(db, id_cliente, tipo_cuenta, paquete.pl_c, paquete.iv, aad)  # Middleware: descifra con la Sub y el AAD
     except InvalidTag:
         raise ValueError("El mensaje fue alterado o la llave no corresponde")
     return leer_datos(pl)

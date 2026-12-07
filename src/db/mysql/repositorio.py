@@ -3,7 +3,7 @@ import secrets
 from sqlalchemy import and_, or_, select
 from .models import (Usuario, UsuarioNombre, Administrador, AdministradorNombre, Correo,
                      Contrasena, Dispositivo, DispositivoInfo, DispositivoSeguridad,
-                     DispositivoRegistrado)
+                     DispositivoRegistrado, Aplicacion, AplicacionInfo, AplicacionSeguridad)
 
 
 @dataclass(frozen=True)
@@ -27,10 +27,12 @@ class Identidad:
         return self.seguridad.llave_hmac_cifrada
 
     def alias(self):
-        return {str(self.id_pub)} if self.tipo == 'dispositivo' else {self.fila.usuario, self.correo}
+        return {str(self.id_pub)} if self.tipo in ('dispositivo', 'aplicacion') else {self.fila.usuario, self.correo}
 
     def publica(self):
         datos = {'id_pub': self.id_pub, 'activo': bool(self.fila.activo), 'nombre': self.info.nombre}
+        if self.tipo == 'aplicacion':
+            return {**datos, 'tipo_app': self.info.tipo_app, 'origen_cors': self.info.origen_cors}
         if self.tipo == 'dispositivo':
             return {**datos, 'tipo_disp': self.info.tipo_disp}
         datos['contra_cambiada'] = self.seguridad.contra_cambiada
@@ -53,11 +55,15 @@ class RepositorioIdentidades:
         return (tabla.id_priv_admin == id_priv, tabla.id_priv_usuario.is_(None))
 
     def tabla(self, tipo):
-        return Dispositivo if tipo == 'dispositivo' else self.personas[tipo][0]
+        return {'dispositivo': Dispositivo, 'aplicacion': Aplicacion}.get(tipo) or self.personas[tipo][0]
 
     def componer(self, tipo, fila):
         if fila is None:
             return None
+        if tipo == 'aplicacion':
+            datos = self.db.get(AplicacionInfo, fila.id_priv)
+            seguridad = self.db.get(AplicacionSeguridad, fila.id_priv)
+            return Identidad(tipo, fila, seguridad, datos) if datos and seguridad else None
         if tipo == 'dispositivo':
             datos = self.db.get(DispositivoInfo, fila.id_priv)
             seguridad = self.db.get(DispositivoSeguridad, fila.id_priv)

@@ -1,3 +1,7 @@
+from fastapi import Response
+from controllers.autenticacion_controller import AutenticacionController
+from schemas.cifrado_schema import PeticionLoginFrontend, RespuestaCifrada
+from schemas.peticiones import SolicitudReto
 from fastapi import (
     APIRouter,
     Depends,
@@ -157,3 +161,11 @@ def cambiar_estado_aplicacion(
         db,
         session_id
     )
+
+@router.post('/reto/')
+def integracion_reto(datos: SolicitudReto, db: Session = Depends(obtener_db)):
+    return AutenticacionController().reto(db, 'aplicacion', datos.id_cliente)
+
+@router.post('/autenticar/', response_model=RespuestaCifrada)
+def integracion_login(datos: PeticionLoginFrontend, response: Response, db: Session = Depends(obtener_db)):
+    return AutenticacionController().iniciar(db, 'aplicacion', datos, response)

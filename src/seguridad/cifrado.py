@@ -73,9 +73,9 @@ def cifrar_login(db, id_cliente, pl, iv, tipo='usuario'):
 
 
 
-def descifrar_login(db, id_cliente, pl_c, iv, tipo='usuario'):
+def descifrar_login(db, id_cliente, pl_c, iv, tipo='usuario', aad=None):
     llave = obtener_llave_usuario(db, id_cliente, tipo)
-    return None if llave is None else descifrar(llave, pl_c, iv, modulo_cifrado.crear_aad(id_cliente))
+    return None if llave is None else descifrar(llave, pl_c, iv, aad)
 
 
 

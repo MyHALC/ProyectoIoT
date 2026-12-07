@@ -1,3 +1,7 @@
+from db.mysql.repositorio import Identidad, RepositorioIdentidades
+from seguridad.confianza import Confianza
+from seguridad.almacen_llaves import AlmacenLlaves
+from seguridad.protocolo import Protocolo
 import os
 import secrets
 
@@ -57,6 +61,12 @@ class AdministradoresController:
             session_id: str | None,
             db: Session
     ) -> Administrador:
+
+        if isinstance(session_id, Identidad):
+            if session_id.tipo != 'administrador':
+                raise HTTPException(403, detail='Se requiere un administrador.')
+            Confianza.llave(session_id)
+            return session_id.fila
 
         sesion = sesiones_controller.consultar_sesion(
             session_id
@@ -207,10 +217,7 @@ class AdministradoresController:
 
             if existe_admin is None:
 
-                habilitado = os.getenv(
-                    "ADMIN_DEMO_REGISTRO_HABILITADO",
-                    "false"
-                ).strip().lower() == "true"
+                habilitado = False  # El primer máster se crea durante el despliegue.
 
                 if not habilitado:
                     raise HTTPException(
@@ -326,7 +333,12 @@ class AdministradoresController:
 
                         # Guardar todas las tablas
                         # en una sola transacción.
-                        db.commit()
+                        # La misma alta del ZIP termina vinculando la llave de identidad.
+                        db.flush()
+                        repo = RepositorioIdentidades(db)
+                        responsable = session_id if isinstance(session_id, Identidad) else repo.componer(
+                            'administrador', self.validar_master(session_id, db))
+                        Confianza(db).establecer(repo.componer('administrador', administrador), responsable)
                         db.refresh(administrador)
 
                         return AdministradorResponse(
@@ -429,7 +441,7 @@ class AdministradoresController:
                 == Administrador.id_priv
             )
             .where(
-                Correo.correo == datos.correo
+                Correo.correo == datos.correo if datos.correo is not None else Administrador.usuario == datos.usuario
             )
         )
 
@@ -478,10 +490,8 @@ class AdministradoresController:
         # ============================
 
         try:
-            session_id = crear_sesion(
-                tipo_cuenta="administrador",
-                id_pub=resultado.id_pub
-            )
+            from controllers.identidad_controller import IdentidadesController
+            session_id = IdentidadesController.crear_sesion('administrador', resultado.id_pub, db)
 
         except RedisError as error:
             raise HTTPException(
@@ -807,35 +817,40 @@ class AdministradoresController:
             # ACTUALIZAR ADMINISTRADOR
             # ============================
 
-            administrador.usuario = datos.usuario
+            # Conserva la llave compartida al cambiar usuario o correo del perfil.
+            identidad = RepositorioIdentidades(db).componer('administrador', administrador)
+            copia = {'id_cliente': identidad.id_pub, 'llave': Protocolo.base64(Confianza.llave(identidad))}
+            with AlmacenLlaves('administrador').actualizar_aliases(
+                    identidad.alias(), {datos.usuario, datos.correo}, copia):
+                administrador.usuario = datos.usuario
 
-            # ============================
-            # ACTUALIZAR NOMBRE Y APELLIDO
-            # ============================
+                # ============================
+                # ACTUALIZAR NOMBRE Y APELLIDO
+                # ============================
 
-            nombres.nombre = datos.nombre
-            nombres.apellido = datos.apellido
+                nombres.nombre = datos.nombre
+                nombres.apellido = datos.apellido
 
-            # ============================
-            # ACTUALIZAR CORREO
-            # ============================
+                # ============================
+                # ACTUALIZAR CORREO
+                # ============================
 
-            correo_actual.correo = datos.correo
+                correo_actual.correo = datos.correo
 
-            # ============================
-            # GUARDAR MODIFICACIONES
-            # ============================
+                # ============================
+                # GUARDAR MODIFICACIONES
+                # ============================
 
-            db.flush()
+                db.flush()
 
-            resultado = self.obtener_datos_perfil(
-                administrador.id_priv,
-                db
-            )
+                resultado = self.obtener_datos_perfil(
+                    administrador.id_priv,
+                    db
+                )
 
-            db.commit()
+                db.commit()
 
-            return resultado
+                return resultado.model_dump(mode='json') if isinstance(session_id, Identidad) else resultado
 
         except HTTPException:
 
@@ -1141,4 +1156,10 @@ class AdministradoresController:
                 status_code=503,
                 detail="No se pudo actualizar la contraseña"
             ) from error
+
+    def registrar(self, datos, db, responsable):
+        # Reutiliza el registro original y sus comprobaciones de máster.
+        modelo = AdministradorRegistroRequest.model_validate(datos.model_dump())
+        return self.crear_administrador(modelo, db, responsable).model_dump(mode='json')
+
 administradores_controller = AdministradoresController()

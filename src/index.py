@@ -95,3 +95,6 @@ def inicio():
     return {
         "mensaje": "Servidor funcionando"
     }
+
+from integracion import Servidor
+servidor = Servidor(app)

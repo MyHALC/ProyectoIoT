@@ -38,3 +38,10 @@ class PeticionCifrada(PaqueteCifrado):
 class RespuestaCifrada(BaseModel):
     pl_c: str
     iv: str
+
+class PeticionLoginFrontend(PeticionLoginCifrada):      # Body: {id_cliente, pl_c, iv, id_app}; lo usan usuarios y administradores
+    id_app: str = Field(..., min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$") # Código de la aplicación que se usará como AAD; sin espacios ni acentos para que siempre dé los mismos bytes
+    @field_validator("id_app", mode="after")       # Después de validar el texto (longitud y caracteres)
+    @classmethod
+    def convertir_bytes(cls, valor):                # Lo entrega en bytes, que es como lo recibe AES-GCM
+        return valor.encode("ascii")                # El patrón solo permite ASCII, así que siempre da los mismos bytes

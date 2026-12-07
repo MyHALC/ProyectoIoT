@@ -1,3 +1,6 @@
+from controllers.autenticacion_controller import AutenticacionController
+from schemas.cifrado_schema import PeticionLoginFrontend, RespuestaCifrada
+from schemas.peticiones import SolicitudReto
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -66,33 +69,9 @@ def crear_administrador(
 # LOGIN DE ADMINISTRADOR
 # ============================
 
-@router.post(
-    "/login/",
-    response_model=AdministradorLoginResponse
-)
-def validar_administrador(
-    datos: AdministradorLoginRequest,
-    response: Response,
-    db: Session = Depends(obtener_db)
-):
-
-    resultado, session_id = (
-        administradores_controller.validar_administrador(
-            datos, db
-        )
-    )
-
-    response.set_cookie(
-        key=SESSION_COOKIE,
-        value=session_id,
-        max_age=SESSION_TTL,
-        httponly=True,
-        secure=COOKIE_SECURE,
-        samesite="lax",
-        path=COOKIE_PATH
-    )
-
-    return resultado
+@router.post('/login/', response_model=RespuestaCifrada)
+def validar_administrador(datos: PeticionLoginFrontend, response: Response, db: Session = Depends(obtener_db)):
+    return AutenticacionController().iniciar(db, 'administrador', datos, response)
 
 
 # ============================
@@ -262,3 +241,8 @@ def cambiar_contrasena_perfil(
         session_id=session_id,
         provisional=False
     )
+
+
+@router.post('/reto/')
+def integracion_reto(datos: SolicitudReto, db: Session = Depends(obtener_db)):
+    return AutenticacionController().reto(db, 'administrador', datos.id_cliente)

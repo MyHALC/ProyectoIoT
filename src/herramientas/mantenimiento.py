@@ -5,7 +5,6 @@ if __package__ in (None, ''):
 
 import argparse
 from db.comprobaciones import comprobar_mariadb, comprobar_mongodb, comprobar_redis
-from db.mongo import coleccion_registros_iot
 from db.mysql.esquema import EsquemaIoT2
 from db.sql import obtener_engine
 from herramientas.inspeccion import Inspeccion
@@ -19,16 +18,6 @@ class Mantenimiento:
         retiradas = RepositorioSesiones().revocar_caducadas()
         print(f'Referencias de sesiones caducadas retiradas: {retiradas}')
         print('Redis elimina automáticamente las sesiones cuando vence su TTL.')
-        return 0
-
-    @staticmethod
-    def preparar_mongo():
-        try:
-            coleccion = coleccion_registros_iot(preparar=True)
-        except RuntimeError as error:
-            print(f'MongoDB: NO DISPONIBLE. {error}')
-            return 1
-        print(f'MongoDB: {coleccion.full_name} lista como serie temporal.')
         return 0
 
     @staticmethod
@@ -48,14 +37,12 @@ class Mantenimiento:
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Herramientas de mantenimiento de iot2.')
-    parser.add_argument('accion', choices=('conexiones', 'preparar-mongo', 'esquema', 'cuentas', 'limpiar-sesiones'))
+    parser.add_argument('accion', choices=('conexiones', 'esquema', 'cuentas', 'limpiar-sesiones'))
     accion = parser.parse_args().accion
     if accion == 'limpiar-sesiones':
         raise SystemExit(Mantenimiento.limpiar_sesiones())
     if accion == 'conexiones':
         raise SystemExit(Mantenimiento.conexiones())
-    if accion == 'preparar-mongo':
-        raise SystemExit(Mantenimiento.preparar_mongo())
     if accion == 'esquema':
         EsquemaIoT2(obtener_engine()).verificar()
         print('El esquema coincide con los modelos del ZIP. No se modifico la base.')

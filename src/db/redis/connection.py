@@ -46,7 +46,3 @@ redis_client = Redis(
     socket_connect_timeout=REDIS_SOCKET_CONNECT_TIMEOUT,
     socket_timeout=REDIS_SOCKET_TIMEOUT
 )
-
-# La integración usa únicamente la base 0 del repositorio original.
-if int(os.getenv('REDIS_DB', '0')) != 0:
-    raise ValueError('Esta integración utiliza únicamente REDIS_DB=0.')

@@ -31,24 +31,6 @@ router = APIRouter()
 
 
 # ============================
-# REGISTRO
-# ============================
-
-@router.post(
-    "/registro/",
-    status_code=201,
-    response_model=UsuarioResponse
-)
-def crear_usuario(
-    datos: RegistroRequest,
-    db: Session = Depends(obtener_db)
-):
-    return usuarios_controller.crear_usuario(
-        datos, db
-    )
-
-
-# ============================
 # LOGIN
 # ============================
 
@@ -118,59 +100,34 @@ def listar_usuarios(
         datos, db
     )
 
-# Integración del reto, HMAC y sesiones conservando las rutas del ZIP.
-from fastapi import APIRouter, Depends
-
-from sqlalchemy.orm import Session
-
+# Adaptadores: las rutas delegan en los controladores y métodos del ZIP.
+from fastapi import Request, Response
 from controllers.autenticacion_controller import AutenticacionController
-
-from controllers.usuarios_controller import UsuariosController
-
-from db.sql import obtener_db
-
-from schemas.cifrado_schema import PeticionCifrada, PeticionLoginCifrada, RespuestaCifrada
-
 from controllers.sesiones_controller import SesionesController
-
-from schemas.identidad import RegistroPersona
-
+from schemas.cifrado_schema import PeticionLoginCifrada, PeticionLoginFrontend, PeticionCifrada, RespuestaCifrada
 from schemas.peticiones import SolicitudReto
-
-autenticacion = AutenticacionController()
-
-usuarios = UsuariosController()
-
-@router.post('/registro/', response_model=RespuestaCifrada)
-def integracion_registrar(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    # Igual que administradores y dispositivos: lo registra un administrador con sesión (canal cifrado).
-    return SesionesController().procesar_peticion(datos, db, 'registrar_usuario')
+from db.mysql.connection import obtener_db
 
 @router.post('/reto/')
 def integracion_reto(datos: SolicitudReto, db: Session = Depends(obtener_db)):
-    return autenticacion.reto(db, 'usuario', datos.id_cliente)
+    return AutenticacionController().reto(db, 'usuario', datos.id_cliente)
 
 @router.post('/login/', response_model=RespuestaCifrada)
-def integracion_login(datos: PeticionLoginCifrada, db: Session = Depends(obtener_db)):
-    return autenticacion.iniciar(db, 'usuario', datos)
-
-from schemas.cifrado_schema import PeticionCifrada, RespuestaCifrada
-
-from controllers.sesiones_controller import SesionesController
-
-@router.post('/por-correo', response_model=RespuestaCifrada)
-def integracion_consultar_usuario(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    return SesionesController().procesar_peticion(datos, db, 'usuario_por_correo')
+def integracion_login(datos: PeticionLoginFrontend, response: Response, db: Session = Depends(obtener_db)):
+    return AutenticacionController().iniciar(db, 'usuario', datos, response)
 
 @router.post('/cambiar-contrasena', response_model=RespuestaCifrada)
-def integracion_contrasena_inicial(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    # Primer cambio (contraseña provisional enviada por correo). La sesión provisional solo permite esto.
-    return SesionesController().procesar_peticion(datos, db, 'contrasena_inicial')
-
+def integracion_contrasena_inicial(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    # Primer cambio (contraseña provisional). La sesión provisional solo permite esto, ver perfil o salir.
+    return SesionesController().procesar_peticion(datos, db, 'contrasena_inicial', id_cookie=request.cookies.get('iot_sid'))
 
 @router.post('/perfil/contrasena', response_model=RespuestaCifrada)
-def integracion_cambiar_contrasena(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    return SesionesController().procesar_peticion(datos, db, 'cambiar_contrasena')
+def integracion_contrasena(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'cambiar_contrasena', id_cookie=request.cookies.get('iot_sid'))
+
+@router.post('/por-correo', response_model=RespuestaCifrada)
+def integracion_por_correo(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'usuario_por_correo', id_cookie=request.cookies.get('iot_sid'))
 
 
 from routes.integracion_routes import RutasIntegracion

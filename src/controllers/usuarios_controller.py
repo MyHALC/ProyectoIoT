@@ -1,5 +1,5 @@
-from controllers.identidad_controller import IdentidadesController
 from db.mysql.repositorio import RepositorioIdentidades
+from controllers.registro_controller import RegistroEntidades
 import os
 import secrets
 
@@ -232,7 +232,7 @@ class UsuariosController:
                 Contrasena.id_priv_usuario == Usuario.id_priv
             )
             .where(
-                Correo.correo == datos.correo
+                Correo.correo == datos.correo if datos.correo is not None else Usuario.usuario == datos.usuario
             )
         )
 
@@ -280,7 +280,8 @@ class UsuariosController:
         # ============================
 
         try:
-            session_id = IdentidadesController.crear_sesion("usuario", resultado.id_pub, db)
+            from controllers.identidad_controller import IdentidadesController
+            session_id = IdentidadesController.crear_sesion('usuario', resultado.id_pub, db)
 
         except RedisError as error:
             raise HTTPException(
@@ -343,13 +344,15 @@ class UsuariosController:
 
         return UsuarioResponse(**dict(fila))
 
+
     def registrar(self, datos, db, responsable=None):
-        # Conecta el alta con nuestra confianza sin quitar crear_usuario().
-        return IdentidadesController('usuario').registrar(datos, db, responsable)
+        # Alta con la RoT: solo la hace un administrador con sesión; los ids los emite el servidor y la
+        # contraseña provisional se entrega por el módulo de correo.
+        return RegistroEntidades.persona('usuario', datos, db, responsable)
 
     @staticmethod
     def listar(db):
-        return [entidad.publica() for entidad in RepositorioIdentidades(db).listar('usuario')]
+        return [e.publica() for e in RepositorioIdentidades(db).listar('usuario')]
 
 
 usuarios_controller = UsuariosController()

@@ -1,4 +1,3 @@
-from config import config
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -13,7 +12,9 @@ from routes.dispositivos_routes import router as dispositivos_routes
 from routes.sesiones_routes import router as sesiones_routes
 
 from routes.instalacion_routes import  router as instalacion_routes
+
 from routes.aplicaciones_routes import router as aplicaciones_routes
+from routes.registro_routes import router as registro_routes
 
 
 
@@ -83,18 +84,27 @@ app.include_router(
     prefix="/api/instalacion",
     tags=["Instalación"]
 )
+
 app.include_router(
     aplicaciones_routes,
     prefix="/api/aplicaciones",
     tags=["Aplicaciones"]
 )
+
+# Registro de entidades: POST /api/admin/registro/{usuario|administrador|dispositivo|aplicacion}
+app.include_router(
+    registro_routes,
+    prefix="/api/admin/registro",
+    tags=["Registro de entidades"]
+)
+
 @app.get("/")
 def inicio():
     return {
         "mensaje": "Servidor funcionando"
     }
 
-# Añade el despliegue y el protocolo propio sin sustituir la aplicación original.
+# Arranque con comprobación de instalación, límites de peticiones y protocolo común.
 from integracion import Servidor, LimiteSolicitudes
 servidor = Servidor(app)
 

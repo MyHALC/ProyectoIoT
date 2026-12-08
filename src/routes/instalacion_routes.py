@@ -70,26 +70,22 @@ def actualizar_instalacion(
         db
     )
 
-# Integración del reto, HMAC y sesiones conservando las rutas del ZIP.
-from fastapi import APIRouter, Depends
-
-from sqlalchemy.orm import Session
-
-from db.sql import obtener_db
-
-from schemas.cifrado_schema import PeticionCifrada, RespuestaCifrada
-
+# Adaptadores: las rutas delegan en los controladores y métodos del ZIP.
+from fastapi import Request, Response
+from controllers.autenticacion_controller import AutenticacionController
 from controllers.sesiones_controller import SesionesController
-
-controller = SesionesController()
+from schemas.cifrado_schema import PeticionLoginCifrada, PeticionLoginFrontend, PeticionCifrada, RespuestaCifrada
+from schemas.peticiones import SolicitudReto
+from db.mysql.connection import obtener_db
 
 @router.post('/', response_model=RespuestaCifrada)
-def integracion_consultar(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    return controller.procesar_peticion(datos, db, 'consultar_instalacion')
+def integracion_consulta(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'consultar_instalacion', id_cookie=request.cookies.get('iot_sid'))
 
 @router.patch('/', response_model=RespuestaCifrada)
-def integracion_actualizar(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    return controller.procesar_peticion(datos, db, 'actualizar_instalacion')
+def integracion_actualizar(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'actualizar_instalacion', id_cookie=request.cookies.get('iot_sid'))
+
 
 from routes.integracion_routes import RutasIntegracion
 RutasIntegracion.conectar(router)

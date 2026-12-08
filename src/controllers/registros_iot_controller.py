@@ -160,7 +160,6 @@ def obtener_ultimo_registro(
         )
 
     return convertir_respuesta(registro)
-
 from bson.errors import InvalidDocument
 from pymongo.errors import DocumentTooLarge
 from pydantic import Field, ValidationError

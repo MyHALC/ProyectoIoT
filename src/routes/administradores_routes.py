@@ -38,31 +38,6 @@ router = APIRouter()
 
 
 # ============================
-# REGISTRO
-# ============================
-@router.post(
-    "/registro",
-    status_code=201,
-    response_model=AdministradorResponse
-)
-def crear_administrador(
-    datos: AdministradorRegistroRequest,
-    request: Request,
-    db: Session = Depends(obtener_db)
-):
-
-    session_id = request.cookies.get(
-        SESSION_COOKIE
-    )
-
-    return administradores_controller.crear_administrador(
-        datos,
-        db,
-        session_id
-    )
-
-
-# ============================
 # LOGIN DE ADMINISTRADOR
 # ============================
 
@@ -263,67 +238,50 @@ def cambiar_contrasena_perfil(
         provisional=False
     )
 
-# Integración del reto, HMAC y sesiones conservando las rutas del ZIP.
-from fastapi import APIRouter, Depends
-
-from sqlalchemy.orm import Session
-
+# Adaptadores: las rutas delegan en los controladores y métodos del ZIP.
+from fastapi import Request, Response
 from controllers.autenticacion_controller import AutenticacionController
-
 from controllers.sesiones_controller import SesionesController
-
-from db.sql import obtener_db
-
-from schemas.cifrado_schema import PeticionCifrada, PeticionLoginCifrada, RespuestaCifrada
-
+from schemas.cifrado_schema import PeticionLoginCifrada, PeticionLoginFrontend, PeticionCifrada, RespuestaCifrada
 from schemas.peticiones import SolicitudReto
-
-autenticacion = AutenticacionController()
-
-@router.post('/registro/', response_model=RespuestaCifrada)
-def integracion_registrar(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    # Procesa primero la sesión y el cifrado antes de delegar esta operación.
-    return SesionesController().procesar_peticion(datos, db, 'registrar_administrador')
+from db.mysql.connection import obtener_db
 
 @router.post('/reto/')
 def integracion_reto(datos: SolicitudReto, db: Session = Depends(obtener_db)):
-    return autenticacion.reto(db, 'administrador', datos.id_cliente)
+    return AutenticacionController().reto(db, 'administrador', datos.id_cliente)
 
 @router.post('/login/', response_model=RespuestaCifrada)
-def integracion_login(datos: PeticionLoginCifrada, db: Session = Depends(obtener_db)):
-    return autenticacion.iniciar(db, 'administrador', datos)
-
-from schemas.cifrado_schema import PeticionCifrada
-
-from controllers.sesiones_controller import SesionesController
-
-@router.post('/listar_administradores', response_model=RespuestaCifrada)
-def integracion_listar_administradores(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    return SesionesController().procesar_peticion(datos, db, 'administradores')
+def integracion_login(datos: PeticionLoginFrontend, response: Response, db: Session = Depends(obtener_db)):
+    return AutenticacionController().iniciar(db, 'administrador', datos, response)
 
 @router.post('/por-correo', response_model=RespuestaCifrada)
-def integracion_consultar_administrador(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    return SesionesController().procesar_peticion(datos, db, 'administrador_por_correo')
+def integracion_por_correo(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'administrador_por_correo', id_cookie=request.cookies.get('iot_sid'))
+
+@router.post('/listar_administradores', response_model=RespuestaCifrada)
+def integracion_listado(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'administradores', id_cookie=request.cookies.get('iot_sid'))
 
 @router.post('/perfil', response_model=RespuestaCifrada)
-def integracion_consultar_perfil(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    return SesionesController().procesar_peticion(datos, db, 'perfil_administrador')
+def integracion_perfil(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'perfil_administrador', id_cookie=request.cookies.get('iot_sid'))
 
 @router.patch('/perfil', response_model=RespuestaCifrada)
-def integracion_actualizar_perfil(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    return SesionesController().procesar_peticion(datos, db, 'actualizar_perfil')
-
-@router.patch('/master/administradores/{id_pub}/activo', response_model=RespuestaCifrada)
-def integracion_cambiar_estado(datos: PeticionCifrada, id_pub: int, db: Session = Depends(obtener_db)):
-    return SesionesController().procesar_peticion(datos, db, 'estado_administrador', id_pub)
+def integracion_perfil_actualizar(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'actualizar_perfil', id_cookie=request.cookies.get('iot_sid'))
 
 @router.post('/cambiar-contrasena', response_model=RespuestaCifrada)
-def integracion_contrasena_inicial(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    return SesionesController().procesar_peticion(datos, db, 'contrasena_inicial')
+def integracion_contrasena_inicial(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'contrasena_inicial', id_cookie=request.cookies.get('iot_sid'))
 
 @router.post('/perfil/contrasena', response_model=RespuestaCifrada)
-def integracion_cambiar_contrasena(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
-    return SesionesController().procesar_peticion(datos, db, 'cambiar_contrasena')
+def integracion_contrasena(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'cambiar_contrasena', id_cookie=request.cookies.get('iot_sid'))
+
+@router.patch('/master/administradores/{id_pub}/activo', response_model=RespuestaCifrada)
+def integracion_estado(id_pub: int, datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'estado_administrador', id_requerido=id_pub, id_cookie=request.cookies.get('iot_sid'))
+
 
 from routes.integracion_routes import RutasIntegracion
 RutasIntegracion.conectar(router)

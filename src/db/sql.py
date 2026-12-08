@@ -1,4 +1,4 @@
-from config import config
+from seguridad.cifrado import config
 from db.mysql import connection as modulo_sql
 
 

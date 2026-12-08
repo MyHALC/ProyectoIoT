@@ -15,8 +15,8 @@ class PeticionSesion(BaseModel):
                     'consultar_instalacion', 'actualizar_instalacion', 'administradores',
                     'perfil_administrador', 'actualizar_perfil', 'estado_administrador',
                     'contrasena_inicial', 'cambiar_contrasena', 'usuario_por_correo',
-                    'administrador_por_correo', 'dispositivo_por_id', 'dispositivos_por_admin',
-                    'registrar_aplicacion']
+                    'administrador_por_correo', 'dispositivo_por_id', 'dispositivos_por_admin', 'registrar_aplicacion',
+                    'aplicaciones', 'aplicacion_por_id', 'actualizar_aplicacion', 'estado_aplicacion']
     # Recibe los parámetros particulares de la operación.
     datos: dict = Field(default_factory=dict)
     # Número creciente que Redis compara con el último aceptado para esta sesión.
@@ -29,7 +29,7 @@ class PeticionSesion(BaseModel):
     id_sesion: str = Field(pattern=r'^[A-Za-z0-9_-]{43}$')
     # Identifica públicamente al cliente vinculado a la sesión.
     id_cliente: int = Field(ge=1, le=4294967295)
-    # Distingue los tipos de cliente admitidos.
+    # Distingue los tres tipos de cliente admitidos.
     tipo: Literal['usuario', 'administrador', 'dispositivo', 'aplicacion']
     # Debe coincidir con el servidor configurado en el backend.
     servidor: str

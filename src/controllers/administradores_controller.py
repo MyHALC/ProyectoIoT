@@ -1,6 +1,6 @@
-from controllers.identidad_controller import IdentidadesController
-from controllers.contrasenas_controller import ContrasenasController
 from cryptography.exceptions import InvalidTag
+from controllers.contrasenas_controller import ContrasenasController
+from controllers.registro_controller import RegistroEntidades
 from db.mysql.repositorio import Identidad, RepositorioIdentidades
 from seguridad.confianza import Confianza
 from seguridad.almacen_llaves import AlmacenLlaves
@@ -65,7 +65,6 @@ class AdministradoresController:
             db: Session
     ) -> Administrador:
 
-        # La petición cifrada ya trae una identidad; las cookies originales siguen admitidas.
         if isinstance(session_id, Identidad):
             if session_id.tipo != 'administrador':
                 raise HTTPException(403, detail='Se requiere un administrador.')
@@ -221,8 +220,7 @@ class AdministradoresController:
 
             if existe_admin is None:
 
-                # El primer master se crea exclusivamente durante el despliegue.
-                habilitado = False
+                habilitado = False  # El primer máster se crea durante el despliegue.
 
                 if not habilitado:
                     raise HTTPException(
@@ -338,7 +336,12 @@ class AdministradoresController:
 
                         # Guardar todas las tablas
                         # en una sola transacción.
-                        db.commit()
+                        # La misma alta del ZIP termina vinculando la llave de identidad.
+                        db.flush()
+                        repo = RepositorioIdentidades(db)
+                        responsable = session_id if isinstance(session_id, Identidad) else repo.componer(
+                            'administrador', self.validar_master(session_id, db))
+                        Confianza(db).establecer(repo.componer('administrador', administrador), responsable)
                         db.refresh(administrador)
 
                         return AdministradorResponse(
@@ -441,7 +444,7 @@ class AdministradoresController:
                 == Administrador.id_priv
             )
             .where(
-                Correo.correo == datos.correo
+                Correo.correo == datos.correo if datos.correo is not None else Administrador.usuario == datos.usuario
             )
         )
 
@@ -490,7 +493,8 @@ class AdministradoresController:
         # ============================
 
         try:
-            session_id = IdentidadesController.crear_sesion("administrador", resultado.id_pub, db)
+            from controllers.identidad_controller import IdentidadesController
+            session_id = IdentidadesController.crear_sesion('administrador', resultado.id_pub, db)
 
         except RedisError as error:
             raise HTTPException(
@@ -818,7 +822,7 @@ class AdministradoresController:
 
             # Conserva la llave compartida al cambiar usuario o correo del perfil.
             identidad = RepositorioIdentidades(db).componer('administrador', administrador)
-            # La llave se abre con el estado anterior; usuario, nombre, apellido y correo están sellados.
+            # La llave se abre con el estado ANTERIOR: usuario, correo, nombre y apellido están sellados.
             llave = Confianza.llave(identidad)
             copia = {'id_cliente': identidad.id_pub, 'llave': Protocolo.base64(llave)}
             with AlmacenLlaves('administrador').actualizar_aliases(
@@ -844,7 +848,7 @@ class AdministradoresController:
 
                 db.flush()
 
-                # Re-sella la llave de identidad con los datos nuevos antes de confirmar.
+                # Re-sella la MISMA llave con los datos nuevos, en la misma transacción.
                 Confianza(db).resellar(identidad, llave)
 
                 resultado = self.obtener_datos_perfil(
@@ -859,7 +863,10 @@ class AdministradoresController:
         except InvalidTag:
 
             db.rollback()
-            raise HTTPException(401, detail='La identidad no se pudo verificar.') from None
+            raise HTTPException(
+                status_code=401,
+                detail="La identidad no se pudo verificar"
+            ) from None
 
         except HTTPException:
 
@@ -1038,7 +1045,7 @@ class AdministradoresController:
             provisional: bool,
             contrasena_actual: str | None = None
     ) -> AdministradorContrasenaResponse:
-        # Misma lógica para usuarios y administradores (con re-sello de la llave de identidad).
+        # Misma lógica para usuarios y administradores, con re-sello de la llave de identidad.
         administrador = self.validar_administrador_activo(session_id, db)
         entidad = session_id if isinstance(session_id, Identidad) else \
             RepositorioIdentidades(db).componer('administrador', administrador)
@@ -1049,10 +1056,10 @@ class AdministradoresController:
             mensaje="Contraseña actualizada correctamente"
         )
 
-    def registrar(self, datos, db, responsable=None):
-        # Agrega nuestra alta autorizada; crear_administrador() permanece completo.
-        if responsable is None:
-            raise HTTPException(403, detail='El master se crea durante el despliegue.')
-        self.validar_master(responsable, db)
-        return IdentidadesController('administrador').registrar(datos, db, responsable)
+    def registrar(self, datos, db, responsable):
+        # Reutiliza el registro original y sus comprobaciones de máster.
+        # Alta con la RoT (emisión de ids, llave sellada, contraseña provisional): solo el máster registra administradores.
+        return RegistroEntidades.persona('administrador', datos, db, responsable)
+
+
 administradores_controller = AdministradoresController()

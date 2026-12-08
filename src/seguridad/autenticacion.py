@@ -2,7 +2,7 @@ import hashlib
 import secrets
 import time
 from fastapi import HTTPException
-from config import config
+from seguridad.cifrado import config
 
 
 class AutenticacionPendiente:

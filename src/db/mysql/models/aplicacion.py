@@ -1,27 +1,50 @@
-from sqlalchemy import text
-from sqlalchemy.dialects.mysql import INTEGER, TINYINT
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Column, SmallInteger
+from sqlalchemy.orm import relationship
+from sqlalchemy.dialects.mysql import INTEGER
 
 from db.mysql.base import Base
 
 
 class Aplicacion(Base):
+
     __tablename__ = "aplicaciones"
 
-    id_priv: Mapped[int] = mapped_column(
+    id_priv = Column(
         INTEGER(unsigned=True),
         primary_key=True,
-        autoincrement=False
+        autoincrement=True
     )
 
-    id_pub: Mapped[int] = mapped_column(
+    id_pub = Column(
         INTEGER(unsigned=True),
-        unique=True,
-        nullable=False
+        nullable=False,
+        unique=True
     )
 
-    activo: Mapped[int] = mapped_column(
-        TINYINT(1),
+    activo = Column(
+        SmallInteger,
         nullable=False,
-        server_default=text("1")
+        default=1,
+        server_default="1"
+    )
+
+    info = relationship(
+        "AplicacionInfo",
+        back_populates="aplicacion",
+        uselist=False,
+        cascade="all, delete-orphan"
+    )
+
+    seguridad = relationship(
+        "AplicacionSeguridad",
+        back_populates="aplicacion",
+        uselist=False,
+        cascade="all, delete-orphan"
+    )
+
+    registro = relationship(
+        "AplicacionRegistrada",
+        back_populates="aplicacion",
+        uselist=False,
+        cascade="all, delete-orphan"
     )

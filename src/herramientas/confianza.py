@@ -22,7 +22,7 @@ def main():
     try:
         with obtener_sessionmaker()() as db:
             admin = Consola.administrador(db)
-            tipo = input('Tipo (usuario/administrador/dispositivo): ').strip()
+            tipo = input('Tipo (usuario/administrador/dispositivo/aplicacion): ').strip()
             if tipo not in Protocolo.tipos:
                 raise ValueError('Tipo de identidad inválido.')
             repo = RepositorioIdentidades(db)

@@ -6,7 +6,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from redis.exceptions import WatchError
-from config import config
+from seguridad.cifrado import config
 from db.redis.connection import redis_client
 from db.redis import session_repository as sesiones, redis_repository as cache
 from db.redis.auth_repository import RepositorioAutenticacion
@@ -38,11 +38,12 @@ class RepositorioSesiones:
                     salt=id_sesion.encode('ascii'), info=contexto).derive(material)
 
     def crear(self, entidad):
+        # El hash, el contador, la referencia y la entrega vencen al mismo tiempo.
+        ttl = sesiones.duracion_sesion(entidad.tipo, config.ttl)
         # El modulo original genera el ID; la llave definitiva se publica antes de entregarlo.
         protector = ProtectorLlaves(config.maestra)
         provisional = protector.proteger(secrets.token_bytes(32), b'sesion-pendiente')
-        ttl = config.duracion_sesion(entidad.tipo)
-        id_sesion = sesiones.crear_sesion(entidad.tipo, entidad.id_pub, provisional, ttl)
+        id_sesion = sesiones.crear_sesion(entidad.tipo, entidad.id_pub, provisional)
         clave = sesiones._clave(id_sesion)
         referencia = cache._clave(self.referencia_cliente(entidad))
         contador = cache._clave(self.contador(id_sesion))

@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from redis.exceptions import RedisError
 from sqlalchemy.exc import OperationalError
 import uvicorn
-from config import config
+from seguridad.cifrado import config
 from controllers.autenticacion_controller import AutenticacionController
 from db.comprobaciones import comprobar_redis
 from db.sql import obtener_engine
@@ -74,7 +74,8 @@ class Servidor:
 
     async def proteger(self, request, call_next):
         ruta = request.url.path
-        if request.method == 'POST' and ruta.endswith(('/reto/', '/login/', '/autenticar/', '/registro/')):
+        if request.method == 'POST' and (ruta.endswith(('/reto/', '/login/', '/autenticar/', '/registro/'))
+                                         or ruta.startswith('/api/admin/registro/')):
             if not self.limite.permitir(request.client.host if request.client else 'local'):
                 return JSONResponse(status_code=429, content={'detail': 'Demasiados intentos. Espera un minuto.'})
         respuesta = await call_next(request)

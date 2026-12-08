@@ -35,8 +35,7 @@ class AlmacenLlaves:
         self.tipo = tipo
         raiz = Path(__file__).resolve().parents[2]
         base = os.getenv('IOT_CLIENTE_DIR')
-        carpetas = {'dispositivo': 'privado_dispositivos_iot2', 'aplicacion': 'privado_aplicaciones_iot2'}
-        self.carpeta = Path(base) / tipo if base else raiz / carpetas.get(tipo, 'frontend/privado_iot2')
+        self.carpeta = Path(base) / tipo if base else raiz / 'privado_clientes' / tipo
 
     def contexto(self, alias):
         if not isinstance(alias, str) or not alias.strip():

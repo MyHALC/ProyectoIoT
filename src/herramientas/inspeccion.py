@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 from pymongo.errors import PyMongoError
 from sqlalchemy import inspect, select, func
-from config import config
+from seguridad.cifrado import config
 from db.sql import obtener_engine, obtener_sessionmaker
 from db.mysql.base import Base
 from db.mysql.repositorio import RepositorioIdentidades

@@ -1,4 +1,7 @@
-from db.mysql.repositorio import RepositorioIdentidades
+from db.mysql.repositorio import Identidad, RepositorioIdentidades
+from controllers.registro_controller import RegistroEntidades
+from cryptography.exceptions import InvalidTag
+from seguridad.cifrado import ProtectorLlaves, config, contexto_identidad
 from seguridad.confianza import Confianza
 import secrets
 
@@ -80,131 +83,16 @@ class AplicacionesController:
         db: Session,
         session_id: str | None
     ) -> AplicacionResponse:
-
-        administrador = administradores_controller.validar_master(
-            session_id,
-            db
-        )
-
-        try:
-
-            # Verificar que el origen no esté registrado.
-            if datos.origen_cors is not None:
-
-                origen_existente = db.scalar(
-                    select(AplicacionInfo.id_priv).where(
-                        AplicacionInfo.origen_cors
-                        == datos.origen_cors
-                    )
-                )
-
-                if origen_existente is not None:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="El origen CORS ya está registrado"
-                    )
-
-            # Generar un identificador público.
-            id_pub = None
-
-            for _ in range(10):
-
-                candidato = self.generar_id_pub()
-
-                existe = db.scalar(
-                    select(Aplicacion.id_priv).where(
-                        Aplicacion.id_pub == candidato
-                    )
-                )
-
-                if existe is None:
-                    id_pub = candidato
-                    break
-
-            if id_pub is None:
-                raise HTTPException(
-                    status_code=503,
-                    detail="No fue posible generar el identificador"
-                )
-
-            # Crear registro principal.
-            aplicacion = Aplicacion(
-                id_pub=id_pub,
-                activo=1
-            )
-
-            db.add(aplicacion)
-
-            # MySQL genera id_priv automáticamente.
-            db.flush()
-
-            # Registrar información de la aplicación.
-            info = AplicacionInfo(
-                id_priv=aplicacion.id_priv,
-                nombre=datos.nombre,
-                tipo_app=datos.tipo_app,
-                origen_cors=datos.origen_cors
-            )
-
-            # Llave de identidad protegida con la maestra de la instalación.
-            seguridad = AplicacionSeguridad(
-                id_priv=aplicacion.id_priv,
-                llave_hmac_cifrada=Confianza.preparar_llave('aplicacion', aplicacion)
-            )
-
-            # Registrar al administrador responsable.
-            registro = AplicacionRegistrada(
-                id_priv_admin=administrador.id_priv,
-                id_priv_aplicacion=aplicacion.id_priv
-            )
-
-            db.add_all([
-                info,
-                seguridad,
-                registro
-            ])
-
-            db.flush()
-            repo = RepositorioIdentidades(db)
-            entidad = repo.componer('aplicacion', aplicacion)
-            responsable = repo.componer('administrador', administrador)
-            Confianza(db).establecer(entidad, responsable, llave=Confianza.llave(entidad))
-
-            # Recuperar la fecha generada por MySQL.
-            db.refresh(registro)
-
-            return AplicacionResponse(
-                id_pub=aplicacion.id_pub,
-                nombre=info.nombre,
-                tipo_app=info.tipo_app,
-                origen_cors=info.origen_cors,
-                activo=bool(aplicacion.activo),
-                fecha_registro=registro.fecha_registro
-            )
-
-        except HTTPException:
-
-            db.rollback()
-            raise
-
-        except IntegrityError as error:
-
-            db.rollback()
-
-            raise HTTPException(
-                status_code=409,
-                detail="Conflicto con los datos de la aplicación"
-            ) from error
-
-        except SQLAlchemyError as error:
-
-            db.rollback()
-
-            raise HTTPException(
-                status_code=503,
-                detail="No se pudo registrar la aplicación"
-            ) from error
-
+        # Solo el máster registra aplicaciones. El alta (ids emitidos por la RoT, llave sellada, activación)
+        # la hace RegistroEntidades igual que con un dispositivo.
+        administrador = administradores_controller.validar_master(session_id, db)
+        responsable = session_id if isinstance(session_id, Identidad) else \
+            RepositorioIdentidades(db).componer('administrador', administrador)
+        resultado = RegistroEntidades.aplicacion(datos, db, responsable)
+        fila = db.execute(
+            self.consulta_aplicaciones().where(Aplicacion.id_pub == resultado['id_pub'])
+        ).mappings().first()
+        return AplicacionResponse(**dict(fila))
 
     # ============================
     # LISTAR APLICACIONES
@@ -346,6 +234,15 @@ class AplicacionesController:
                     detail="Información de la aplicación no encontrada"
                 )
 
+            # Nombre y origen están sellados: la llave se abre con el estado ANTERIOR y se re-sella al final.
+            entidad = RepositorioIdentidades(db).componer('aplicacion', aplicacion)
+            if entidad is not None and entidad.llave:
+                # Una aplicación revocada conserva su llave cifrada: se abre igual, sin exigir que esté activa.
+                llave = Confianza.llave(entidad) if aplicacion.activo else ProtectorLlaves(
+                    config.maestra).abrir(entidad.llave, contexto_identidad(entidad))
+            else:
+                llave = None
+
             # ============================
             # ACTUALIZAR NOMBRE
             # ============================
@@ -383,6 +280,11 @@ class AplicacionesController:
             # Enviar las modificaciones a MySQL.
             db.flush()
 
+            # Re-sella la MISMA llave con los datos nuevos (misma transacción). Una aplicación revocada
+            # conserva su llave cifrada: se abre sin exigir que esté activa.
+            if llave is not None:
+                Confianza(db).resellar(entidad, llave)
+
             # Recuperar el resultado usando la consulta existente.
             consulta = (
                 self.consulta_aplicaciones()
@@ -408,6 +310,14 @@ class AplicacionesController:
             db.commit()
 
             return resultado
+
+        except InvalidTag:
+
+            db.rollback()
+            raise HTTPException(
+                status_code=401,
+                detail="La identidad de la aplicación no se pudo verificar"
+            ) from None
 
         except HTTPException:
 

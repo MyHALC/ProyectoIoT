@@ -10,17 +10,16 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from pydantic import ValidationError
-from config import config
+from seguridad.cifrado import config
 from db.comprobaciones import comprobar_redis, error_mariadb
 from db.sql import obtener_engine
 from db.mysql.esquema import EsquemaIoT2
-from db.mysql.models import (Administrador, AplicacionRegistrada, AplicacionSeguridad, Contrasena, Correo,
-                             DispositivoRegistrado, DispositivoSeguridad, Instalacion)
+from db.mysql.models import Administrador, Contrasena, Correo, DispositivoRegistrado, DispositivoSeguridad, Instalacion, AplicacionSeguridad
 from db.mysql.repositorio import RepositorioIdentidades
 from seguridad.cifrado import ProtectorLlaves, contexto_identidad
+from seguridad.emision import Emision
 from seguridad.almacen_llaves import AlmacenLlaves
 from seguridad.confianza import Confianza, Contrasenas
-from seguridad.emision import Emision
 from seguridad.protocolo import Protocolo
 from herramientas.comun import Consola
 
@@ -30,13 +29,10 @@ class Despliegue:
     def validar_llave_maestra(db):
         """Comprueba que la llave sirva para abrir los secretos ya guardados."""
         guardadas = 0
-        for tabla in (Contrasena, DispositivoSeguridad):
+        for tabla in (Contrasena, DispositivoSeguridad, AplicacionSeguridad):
             consulta = select(func.count()).select_from(tabla)
             consulta = consulta.where(tabla.llave_hmac_cifrada.is_not(None))
             guardadas += db.scalar(consulta)
-        # En aplicaciones la columna es NOT NULL: '' significa sin llave.
-        guardadas += db.scalar(select(func.count()).select_from(AplicacionSeguridad)
-                               .where(AplicacionSeguridad.llave_hmac_cifrada != ''))
 
         if not config.maestra:
             hay_administrador = db.scalar(select(Administrador.id_priv).limit(1))
@@ -98,7 +94,7 @@ class Despliegue:
     def _crear_master(self, db, datos=None):
         """Instalación nueva: pide los datos y  prepara la llave y crea la cuenta."""
         if datos is None:
-            datos = Consola.datos_persona()
+            datos = Consola.datos_persona(con_contrasena=True)
 
         if not config.maestra:
             config.maestra = Protocolo.base64(secrets.token_bytes(32))
@@ -106,7 +102,7 @@ class Despliegue:
 
         repo = RepositorioIdentidades(db)
         contrasena_protegida = Contrasenas.guardar(datos.contrasena)
-        # El máster es la raíz: su es_master = 1 lo emite el despliegue y queda dentro del sello.
+        # Emisión de la RoT: solo el despliegue emite es_master = 1 (entra dentro del sello).
         admin = repo.crear_persona('administrador', datos, contrasena_protegida,
                                    Emision(db).persona('administrador', datos, es_master=1))
         db.add(Instalacion(id_install=1, instalacion_asegurada=1, id_priv_admin_master=admin.id_priv))
@@ -131,25 +127,11 @@ class Despliegue:
             print('Operación cancelada. No se modificaron los datos.')
             return None
         print('Se reemplazará solo al máster. Las otras cuentas, dispositivos y la llave maestra se conservan.')
-        datos = Consola.datos_persona()
+        datos = Consola.datos_persona(con_contrasena=True)
         if input('Escribe REEMPLAZAR para confirmar el nuevo administrador máster: ').strip() != 'REEMPLAZAR':
             print('Operación cancelada. No se modificaron los datos.')
             return None
         return self._reemplazar_master(db, master, datos)
-
-    @staticmethod
-    def _pasar_aplicaciones(db, master, nuevo):
-        """Las aplicaciones pasan al nuevo máster. Quién las registró está sellado: se abre cada llave
-        con el dato anterior, se cambia y se vuelve a sellar la misma llave (misma transacción)."""
-        repo = RepositorioIdentidades(db)
-        for app in repo.listar('aplicacion'):
-            if app.registrado_por != master.id_priv:
-                continue
-            llave = Confianza.llave(app) if app.fila.activo and app.llave else None
-            db.execute(update(AplicacionRegistrada).where(AplicacionRegistrada.id_priv_aplicacion == app.id_priv)
-                       .values(id_priv_admin=nuevo.id_priv))
-            if llave is not None:
-                Confianza(db).resellar(app, llave)
 
     def _reemplazar_master(self, db, master, datos):
         """Reemplaza la cuenta y recupera los datos anteriores si falla."""
@@ -168,12 +150,21 @@ class Despliegue:
             instalacion.id_priv_admin_master = nuevo.id_priv
             instalacion.instalacion_asegurada = 1
             db.flush()
-            # Los dispositivos siguen registrados al máster que administra la instalación.
+            # Los dispositivos y aplicaciones siguen registrados al máster que administra la instalación.
+            # El administrador que los registró está SELLADO en su llave: se abren con el estado anterior
+            # (aunque estén revocadas) y se vuelven a sellar después del cambio.
+            protector = ProtectorLlaves(config.maestra)
+            por_resellar = [(e, protector.abrir(e.llave, contexto_identidad(e)))
+                            for tipo in ('dispositivo', 'aplicacion') for e in repo.listar(tipo) if e.llave]
             db.execute(update(DispositivoRegistrado).where(DispositivoRegistrado.id_priv_admin == master.id_priv)
                        .values(id_priv_admin=nuevo.id_priv))
-            self._pasar_aplicaciones(db, master, nuevo)
+            from db.mysql.models import AplicacionRegistrada
+            db.execute(update(AplicacionRegistrada).where(AplicacionRegistrada.id_priv_admin == master.id_priv)
+                       .values(id_priv_admin=nuevo.id_priv))
             db.delete(master.fila)
             db.flush()
+            for entidad, llave in por_resellar:
+                Confianza(db).resellar(entidad, llave)
             Confianza(db).establecer(nuevo, despliegue=True)
         except BaseException:
             # rollback recupera SQL; las copias recuperan sus archivos locales.

@@ -1,40 +1,9 @@
 import base64
 import secrets
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import os
-from pathlib import Path
-import re
-from dotenv import load_dotenv
-
-
-class Configuracion:
-    archivo = Path(__file__).resolve().parents[2] / '.env'
-
-    def __init__(self):
-        load_dotenv(self.archivo)
-        self.servidor = 'iot-hogar-local-v1'
-        self.modo = os.getenv('AUTENTICACION_MODO', 'reto').strip().lower()
-        self.ttl = 60 * int(os.getenv('MINUTOS_SESION', '30'))
-        self.reto_ttl = 120
-        self.hmac_ttl = 60
-        # Los módulos de conexión del ZIP conservan sus variables y su única base Redis.
-        self.prefijo = os.getenv('REDIS_PREFIJO', 'iot2:')
-        self.maestra = os.getenv('LLAVE_MAESTRA', '').strip()
-        self.bd = os.environ.setdefault('DB_NAME', 'iot2')
-        os.environ.setdefault('DB_USER', 'iot_app')
-        if self.modo not in {'reto', 'hmac'} or self.ttl <= 0 or not self.prefijo:
-            raise ValueError('Revisa el modo, la duración de sesión y el prefijo Redis.')
-
-    def verificar_bd(self):
-        pruebas = os.getenv('IOT2_PRUEBAS') == '1' and re.fullmatch(r'iot2_pruebas_[0-9a-f]{12}', self.bd)
-        if self.bd != 'iot2' and not pruebas:
-            raise ValueError('Esta versión requiere la base iot2. La base anterior se conserva aparte.')
-
-
-config = Configuracion()
-
-
+from config import config
 from middleware import cifrado as modulo_cifrado
+from seguridad.sello import resumen
 
 
 cifrar = modulo_cifrado.cifrar
@@ -72,7 +41,8 @@ class ProtectorLlaves:
 
 
 def contexto_identidad(entidad):
-    return f'iot2/identidad/{entidad.tipo}/{entidad.id_priv}/{entidad.id_pub}'.encode('ascii')
+    # v2: el resumen del sello (datos de alta de la entidad) forma parte del contexto autenticado.
+    return f'iot2/identidad/v2/{entidad.tipo}/{entidad.id_priv}/{entidad.id_pub}/{resumen(entidad)}'.encode('ascii')
 
 
 def contexto_sesion(id_sesion):
@@ -99,15 +69,15 @@ def obtener_llave_sesion(id_sesion):
 
 
 
-def cifrar_login(db, id_cliente, pl, iv, tipo='usuario', aad=None):
+def cifrar_login(db, id_cliente, pl, iv, tipo='usuario'):
     llave = obtener_llave_usuario(db, id_cliente, tipo)
-    return None if llave is None else modulo_cifrado.cifrar_login(db, id_cliente, tipo, pl, iv, aad)
+    return None if llave is None else cifrar(llave, pl, iv, modulo_cifrado.crear_aad(id_cliente))
 
 
 
-def descifrar_login(db, id_cliente, pl_c, iv, tipo='usuario', aad=None):
+def descifrar_login(db, id_cliente, pl_c, iv, tipo='usuario'):
     llave = obtener_llave_usuario(db, id_cliente, tipo)
-    return None if llave is None else modulo_cifrado.descifrar_login(db, id_cliente, tipo, pl_c, iv, aad)
+    return None if llave is None else descifrar(llave, pl_c, iv, modulo_cifrado.crear_aad(id_cliente))
 
 
 

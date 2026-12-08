@@ -21,10 +21,11 @@ def main():
     try:
         with obtener_sessionmaker()() as db:
             admin = Consola.administrador(db)
-            datos = Consola.datos_persona()
+            datos = Consola.datos_persona(con_contrasena=False)
             controlador = AdministradoresController() if tipo == 'administrador' else UsuariosController()
             cuenta = controlador.registrar(datos, db, admin)
             print('Cuenta creada y vinculada. Identificador público:', cuenta['id_pub'])
+            print('La contraseña provisional se envió al correo de la cuenta.')
         return 0
     except ValidationError:
         print('Revisa los datos ingresados.')

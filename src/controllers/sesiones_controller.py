@@ -1,12 +1,10 @@
-import hashlib
-from servicios.fotos import Fotos
-from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
 from seguridad.almacen_llaves import AlmacenLlaves
 import secrets
 import time
 from cryptography.exceptions import InvalidTag
-from seguridad.cifrado import config
+from fastapi import HTTPException
+from config import config
 from db.mysql.repositorio import RepositorioIdentidades
 from seguridad.sesiones import RepositorioSesiones
 from seguridad.cifrado import cifrar_con_sesion, descifrar_con_sesion
@@ -14,36 +12,96 @@ from seguridad.auditoria import Auditoria
 from seguridad.confianza import Confianza
 from seguridad.protocolo import Protocolo
 from schemas.sesion_schema import PeticionSesion
-from schemas.identidad import RegistroDispositivo, RegistroPersona
+from schemas.identidad import RegistroAplicacion, RegistroDispositivo, RegistroPersona
 from schemas.administrador_schema import (AdministradorListado, AdministradorActivoSolicitud,
     AdministradorPerfilActualizar, AdministradorContrasenaInicial, AdministradorContrasenaPerfil)
 from schemas.instalacion_schema import InstalacionActualizar
 from schemas.usuario_schema import UsuarioConsultaCorreo
+from fastapi import HTTPException
 from redis.exceptions import RedisError
+
+from db.redis.session_repository import (
+    obtener_sesion,
+    eliminar_sesion
+)
+
+
+# Mientras contra_cambiada = 0 (contraseña provisional) la sesión solo puede cambiarla o salir.
+# La restricción se decide en cada petición con el valor guardado en MariaDB, no con la sesión de Redis.
+ACCIONES_CAMBIO_PENDIENTE = frozenset({'contrasena_inicial', 'salir', 'perfil', 'sesion_actual'})
+# Tras cambiar la contraseña la sesión se cierra y se vuelve a iniciar con la nueva.
+ACCIONES_QUE_CIERRAN = frozenset({'salir', 'contrasena_inicial', 'cambiar_contrasena'})
 
 
 class SesionesController:
-    # Consulta interna para controladores; no es una ruta HTTP en claro.
-    def consultar_sesion(self, session_id: str | None) -> dict:
+
+    # ============================
+    # CONSULTAR SESIÓN
+    # ============================
+
+    def consultar_sesion(
+        self,
+        session_id: str | None
+    ) -> dict:
+
         if not session_id:
-            raise HTTPException(status_code=401, detail='No existe una sesión activa.')
+            raise HTTPException(
+                status_code=401,
+                detail="No existe una sesión activa"
+            )
+
         try:
             datos = RepositorioSesiones().obtener(session_id)
+
         except RedisError as error:
-            raise HTTPException(status_code=503, detail='Redis no está disponible.') from error
+            raise HTTPException(
+                status_code=503,
+                detail="Redis no está disponible"
+            ) from error
+
         if datos is None:
-            raise HTTPException(status_code=401, detail='Sesión inválida o expirada.')
+            raise HTTPException(
+                status_code=401,
+                detail="Sesión inválida o expirada"
+            )
+
         return datos
 
+    # ============================
+    # CERRAR SESIÓN
+    # ============================
+
+    def cerrar_sesion(
+        self,
+        session_id: str | None
+    ) -> dict:
+
+        if session_id:
+
+            try:
+                registro = obtener_sesion(session_id)
+                if registro:
+                    RepositorioSesiones().cerrar(session_id, registro)
+
+            except RedisError as error:
+                raise HTTPException(
+                    status_code=503,
+                    detail="No se pudo eliminar la sesión"
+                ) from error
+
+        return {
+            "mensaje": "Sesión cerrada correctamente"
+        }
+
     @staticmethod
-    def iniciar(entidad, llave_identidad, *, aad=None, response=None):
+    def iniciar(entidad, llave_identidad):
         # Recibe la identidad aprobada y entrega su sesión cifrada.
         repo = RepositorioSesiones()
         # Genera y guarda la sesión de la identidad ya autenticada.
         sesion = repo.crear(entidad)
         try:
             # Cifra la entrega con la llave de identidad; la de sesión queda dentro.
-            respuesta = Protocolo.paquete(sesion, llave_identidad, aad=aad)
+            respuesta = Protocolo.paquete(sesion, llave_identidad)
         # Si no se pudo preparar la entrega, retira la sesión recién creada.
         except Exception:
             repo.cerrar(sesion['id_sesion'], {'tipo_cuenta': entidad.tipo, 'id_pub': entidad.id_pub})
@@ -51,19 +109,9 @@ class SesionesController:
         # Registra el evento sin incluir ninguna llave.
         Auditoria.registrar('sesion_creada', metodo=config.modo,
                            tipo=entidad.tipo, id_cliente=entidad.id_pub)
-        if response is not None:
-            from db.redis.session_repository import SESSION_COOKIE, COOKIE_PATH, COOKIE_SECURE, duracion_sesion
-            response.set_cookie(SESSION_COOKIE, sesion['id_sesion'],
-                                max_age=duracion_sesion(entidad.tipo, config.ttl),
-                                httponly=True, secure=COOKIE_SECURE, samesite='lax', path=COOKIE_PATH)
         return respuesta
 
-    def procesar_peticion(self, paquete, db, accion_requerida=None, id_requerido=None, id_cookie=None):
-        # El ID viaja en el paquete; la cookie, si existe, solo comprueba que coincida.
-        if not paquete.id_sesion:
-            raise HTTPException(401, detail='Falta el identificador de sesión en el paquete.')
-        if id_cookie and paquete.id_sesion != id_cookie:
-            raise HTTPException(401, detail='Los identificadores de sesión no coinciden.')
+    def procesar_peticion(self, paquete, db, accion_requerida=None, id_requerido=None):
         # Consulta, descifra, valida, ejecuta y responde.
         repo = RepositorioSesiones()
         # Busca la sesión usando el ID exterior del paquete.
@@ -93,8 +141,8 @@ class SesionesController:
             ok, resultado = False, 'Los datos de la operación no son válidos.'
         # Prepara la respuesta cifrada mientras la llave sigue en Redis.
         respuesta = self._cifrar_respuesta(peticion, ok, resultado)
-        if peticion.accion == 'salir':
-            # Borra la sesión después de cifrar la confirmación de salida.
+        if peticion.accion == 'salir' or (peticion.accion in ACCIONES_QUE_CIERRAN and ok):
+            # Borra la sesión después de cifrar la confirmación de salida o del cambio de contraseña.
             repo.cerrar(paquete.id_sesion, sesion)
             Auditoria.registrar('sesion_cerrada', tipo=entidad.tipo, id_cliente=entidad.id_pub)
         # Registra la acción atendida y si tuvo éxito.
@@ -153,9 +201,14 @@ class SesionesController:
         from .dispositivos_controller import DispositivosController
         from .registros_iot_controller import RegistrosIoTController
         from .usuarios_controller import UsuariosController
+        from .contrasenas_controller import ContrasenasController
         # Delega las acciones existentes y conserva sus permisos.
         # Lee la acción y los datos que ya superaron la validación.
         accion, datos = peticion.accion, peticion.datos
+        # Sesión limitada: con contraseña provisional solo se permite cambiarla.
+        if (entidad.tipo in ('usuario', 'administrador') and entidad.seguridad.contra_cambiada == 0
+                and accion not in ACCIONES_CAMBIO_PENDIENTE):
+            return False, 'Debes cambiar tu contraseña provisional antes de continuar.'
         # Delega las lecturas y sus permisos al controlador de telemetría.
         if accion == 'registrar_lectura':
             return True, RegistrosIoTController.registrar(datos, entidad)
@@ -171,47 +224,16 @@ class SesionesController:
         if accion == 'sesion_actual':
             return True, {'tipo': entidad.tipo, 'id_pub': entidad.id_pub, 'expira': int(sesion['expira'])}
         # Delega la representación pública del perfil de la persona.
-        if accion == 'perfil' and entidad.tipo in ('usuario', 'administrador'):
-            return True, {**entidad.publica(), 'foto': Fotos.version(entidad)}
-        # Acciones propias de cualquier persona (usuario o administrador).
-        if entidad.tipo in ('usuario', 'administrador'):
-            personas = AdministradoresController() if entidad.tipo == 'administrador' else UsuariosController()
-            if accion in ('contrasena_inicial', 'cambiar_contrasena'):
-                modelo = AdministradorContrasenaInicial if accion == 'contrasena_inicial' else AdministradorContrasenaPerfil
-                cambio = modelo.model_validate(datos)
-                return True, personas.cambiar_contrasena(cambio.contrasena_nueva, db, entidad,
-                    provisional=accion == 'contrasena_inicial', contrasena_actual=getattr(cambio, 'contrasena_actual', None))
-            if accion == 'obtener_foto':
-                return True, Fotos.leer(entidad)
-            if accion == 'eliminar_foto':
-                Fotos.eliminar(entidad)
-                return True, {'foto': None}
-            if accion == 'subir_foto':
-                if self.archivo is None or datos.get('sha256') != hashlib.sha256(self.archivo).hexdigest():
-                    return False, 'La imagen no corresponde a la petición firmada.'
-                try:
-                    return True, {'foto': Fotos.guardar(entidad, self.archivo)}
-                except ValueError as error:
-                    return False, str(error)
+        if accion == 'perfil' and entidad.tipo != 'dispositivo':
+            return True, entidad.publica()
+        if accion in ('contrasena_inicial', 'cambiar_contrasena'):
+            modelo = AdministradorContrasenaInicial if accion == 'contrasena_inicial' else AdministradorContrasenaPerfil
+            cambio = modelo.model_validate(datos)
+            return True, ContrasenasController.cambiar(cambio.contrasena_nueva, db, entidad,
+                provisional=accion == 'contrasena_inicial', contrasena_actual=getattr(cambio, 'contrasena_actual', None))
         # Las acciones restantes requieren una identidad de administrador.
         if entidad.tipo != 'administrador':
             return False, 'Operación no autorizada.'
-        from .aplicaciones_controller import AplicacionesController
-        from schemas.aplicacion_schema import (AplicacionRegistroRequest, AplicacionActualizarRequest,
-                                               AplicacionActivoActualizar)
-        aplicaciones = AplicacionesController()
-        if accion == 'registrar_aplicacion':
-            return True, aplicaciones.registrar_aplicacion(AplicacionRegistroRequest.model_validate(datos), db, entidad)
-        if accion == 'aplicaciones':
-            return True, aplicaciones.listar_aplicaciones(db, entidad)
-        if accion == 'aplicacion_por_id':
-            return True, aplicaciones.consultar_aplicacion(datos['id_pub'], db, entidad)
-        if accion == 'actualizar_aplicacion':
-            cambio = AplicacionActualizarRequest.model_validate({k: v for k, v in datos.items() if k != 'id_pub'})
-            return True, aplicaciones.actualizar_aplicacion(datos['id_pub'], cambio, db, entidad)
-        if accion == 'estado_aplicacion':
-            cambio = AplicacionActivoActualizar.model_validate({k: v for k, v in datos.items() if k != 'id_pub'})
-            return True, aplicaciones.cambiar_estado_aplicacion(datos['id_pub'], cambio, db, entidad)
         administradores = AdministradoresController()
         if accion == 'consultar_instalacion':
             return True, InstalacionController().consultar_instalacion(peticion.id_sesion, db)
@@ -226,11 +248,6 @@ class SesionesController:
         if accion == 'estado_administrador':
             cambio = AdministradorActivoSolicitud.model_validate(datos)
             return True, administradores.cambiar_estado_administrador(cambio.id_pub, cambio, db, entidad)
-        if accion in ('contrasena_inicial', 'cambiar_contrasena'):
-            modelo = AdministradorContrasenaInicial if accion == 'contrasena_inicial' else AdministradorContrasenaPerfil
-            cambio = modelo.model_validate(datos)
-            return True, administradores.cambiar_contrasena(cambio.contrasena_nueva, db, entidad,
-                provisional=accion == 'contrasena_inicial', contrasena_actual=getattr(cambio, 'contrasena_actual', None))
         if accion in ('usuario_por_correo', 'administrador_por_correo'):
             consulta = UsuarioConsultaCorreo.model_validate(datos)
             tipo = 'usuario' if accion == 'usuario_por_correo' else 'administrador'
@@ -252,25 +269,18 @@ class SesionesController:
             registro = RegistroDispositivo.model_validate(datos)
             return True, DispositivosController().registrar(registro, db, entidad)
         if accion == 'registrar_usuario':
-            # Alta hecha por un administrador: la cuenta queda vinculada, activa y se envía el correo.
-            return True, UsuariosController().registrar(RegistroPersona.model_validate(datos), db, entidad)
-        if accion == 'estado_usuario':
-            cambio = AdministradorActivoSolicitud.model_validate(datos)
-            return True, UsuariosController().cambiar_estado(cambio.id_pub, cambio.activo, db, entidad)
-        if accion == 'estado_dispositivo':
-            cambio = AdministradorActivoSolicitud.model_validate(datos)
-            return True, DispositivosController().cambiar_estado(cambio.id_pub, cambio.activo, db, entidad)
+            # Alta de un usuario por un administrador: ids por la RoT, provisional por correo.
+            registro = RegistroPersona.model_validate(datos)
+            return True, UsuariosController().registrar(registro, db, entidad)
+        if accion == 'registrar_aplicacion':
+            # Solo el máster da de alta aplicaciones (lo comprueba RegistroEntidades.aplicacion).
+            from .registro_controller import RegistroEntidades
+            return True, RegistroEntidades.aplicacion(RegistroAplicacion.model_validate(datos), db, entidad)
         if accion == 'registrar_administrador':
             # Valida los datos del administrador antes de delegar su registro.
             registro = RegistroPersona.model_validate(datos)
             return True, AdministradoresController().registrar(registro, db, entidad)
         return False, 'Operación no autorizada.'
-
-    def __init__(self, archivo=None):
-        # Contenido binario recibido fuera del paquete cifrado (subida de foto).
-        # Su SHA-256 viaja dentro de la petición cifrada y se comprueba antes de usarlo.
-        self.archivo = archivo
-
 
 
 sesiones_controller = SesionesController()

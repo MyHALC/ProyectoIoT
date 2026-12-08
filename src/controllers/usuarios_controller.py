@@ -1,3 +1,4 @@
+from controllers.identidad_controller import IdentidadesController
 from db.mysql.repositorio import RepositorioIdentidades
 import os
 import secrets
@@ -231,7 +232,7 @@ class UsuariosController:
                 Contrasena.id_priv_usuario == Usuario.id_priv
             )
             .where(
-                Correo.correo == datos.correo if datos.correo is not None else Usuario.usuario == datos.usuario
+                Correo.correo == datos.correo
             )
         )
 
@@ -279,8 +280,7 @@ class UsuariosController:
         # ============================
 
         try:
-            from controllers.identidad_controller import IdentidadesController
-            session_id = IdentidadesController.crear_sesion('usuario', resultado.id_pub, db)
+            session_id = IdentidadesController.crear_sesion("usuario", resultado.id_pub, db)
 
         except RedisError as error:
             raise HTTPException(
@@ -289,7 +289,6 @@ class UsuariosController:
             ) from error
 
         return resultado, session_id
-
     # ============================
     # LISTAR USUARIOS
     # ============================
@@ -343,19 +342,14 @@ class UsuariosController:
             )
 
         return UsuarioResponse(**dict(fila))
+
     def registrar(self, datos, db, responsable=None):
-        # El registro público queda pendiente de vinculación, igual que en el ZIP.
-        modelo = RegistroRequest.model_validate(datos.model_dump())
-        resultado = self.crear_usuario(modelo, db)
-        if responsable is not None:
-            from seguridad.confianza import Confianza
-            Confianza(db).establecer(RepositorioIdentidades(db).por_id('usuario', resultado.id_pub), responsable)
-        return resultado.model_dump(mode='json')
+        # Conecta el alta con nuestra confianza sin quitar crear_usuario().
+        return IdentidadesController('usuario').registrar(datos, db, responsable)
+
     @staticmethod
     def listar(db):
-        return [e.publica() for e in RepositorioIdentidades(db).listar('usuario')]
-
-
+        return [entidad.publica() for entidad in RepositorioIdentidades(db).listar('usuario')]
 
 
 usuarios_controller = UsuariosController()

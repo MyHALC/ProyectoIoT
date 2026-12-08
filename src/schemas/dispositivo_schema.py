@@ -2,7 +2,8 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    field_validator
+    field_validator,
+    model_validator
 )
 
 
@@ -104,3 +105,15 @@ class DispositivoResponse(BaseModel):
 class DispositivoRegistroResponse(DispositivoResponse):
 
     id_pub_administrador: int
+
+class DispositivoActualizar(BaseModel):
+    # Solo modifica la información del dispositivo; no cambia su identidad ni su llave.
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    nombre: str | None = Field(default=None, min_length=1, max_length=30)
+    tipo_disp: str | None = Field(default=None, min_length=1, max_length=30)
+
+    @model_validator(mode='after')
+    def comprobar_cambio(self):
+        if self.nombre is None and self.tipo_disp is None:
+            raise ValueError('Indica el nombre o el tipo del dispositivo.')
+        return self

@@ -1,3 +1,4 @@
+from cryptography.exceptions import InvalidTag
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -14,6 +15,24 @@ from .usuarios_controller import UsuariosController
 
 class AdministradoresController(UsuariosController):
     tipo = 'administrador'
+
+    @staticmethod
+    def validar_administrador_activo(session_id, db):
+        # Reutiliza Redis y la identidad SQL para las consultas GET del ZIP.
+        from seguridad.sesiones import RepositorioSesiones
+        repo = RepositorioSesiones()
+        sesion = repo.obtener(session_id) if session_id else None
+        if sesion is None:
+            raise HTTPException(401, detail='Sesión inválida o vencida.')
+        if sesion['tipo_cuenta'] != 'administrador':
+            raise HTTPException(403, detail='Se requiere un administrador.')
+        entidad = RepositorioIdentidades(db).por_id('administrador', sesion['id_pub'])
+        try:
+            Confianza.llave(entidad)
+            repo.comprobar_identidad(session_id, entidad)
+        except (ValueError, InvalidTag):
+            raise HTTPException(401, detail='La identidad no tiene confianza vigente.') from None
+        return entidad
 
     @staticmethod
     def validar_master(entidad, db):

@@ -18,7 +18,11 @@ class PeticionSesion(BaseModel):
                     'administrador_por_correo', 'dispositivo_por_id', 'dispositivos_por_admin',
                     'registrar_usuario', 'estado_usuario', 'estado_dispositivo',
                     'subir_foto', 'eliminar_foto', 'obtener_foto', 'registrar_aplicacion',
-                    'actualizar_perfil_usuario', 'consumo_info_disp']
+                    'actualizar_perfil_usuario', 'consumo_info_disp', 'perfil_usuario',
+                    'contrasena_usuario', 'cambiar_foto_usuario', 'borrar_foto_usuario',
+                    'sesion_usuario', 'cerrar_sesion_usuario', 'monitorear_dispositivos_usuario',
+                    'actualizar_dispositivo', 'historial_lecturas', 'resumen_lecturas',
+                    'alertas_lecturas', 'consumo_lecturas']
     # Recibe los parámetros particulares de la operación.
     datos: dict = Field(default_factory=dict)
     # Número creciente que Redis compara con el último aceptado para esta sesión.

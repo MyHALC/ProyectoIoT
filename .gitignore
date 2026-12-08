@@ -53,6 +53,12 @@ htmlcov/
 # Jupyter
 .ipynb_checkpoints/
 
-# Almacenes locales de llaves del cliente (nunca subir)
-frontend/privado_iot2/
+# Datos privados generados por despliegue y confianza
+privado/
+privado_iot2/
 privado_dispositivos_iot2/
+privado_aplicaciones_iot2/
+*.key
+*.pem
+logs/
+.runtime/

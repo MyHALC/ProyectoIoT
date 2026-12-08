@@ -10,15 +10,17 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from pydantic import ValidationError
-from seguridad.cifrado import config
+from config import config
 from db.comprobaciones import comprobar_redis, error_mariadb
 from db.sql import obtener_engine
 from db.mysql.esquema import EsquemaIoT2
-from db.mysql.models import Administrador, Contrasena, Correo, DispositivoRegistrado, DispositivoSeguridad, Instalacion, AplicacionSeguridad
+from db.mysql.models import (Administrador, AplicacionRegistrada, AplicacionSeguridad, Contrasena, Correo,
+                             DispositivoRegistrado, DispositivoSeguridad, Instalacion)
 from db.mysql.repositorio import RepositorioIdentidades
 from seguridad.cifrado import ProtectorLlaves, contexto_identidad
 from seguridad.almacen_llaves import AlmacenLlaves
 from seguridad.confianza import Confianza, Contrasenas
+from seguridad.emision import Emision
 from seguridad.protocolo import Protocolo
 from herramientas.comun import Consola
 
@@ -28,10 +30,13 @@ class Despliegue:
     def validar_llave_maestra(db):
         """Comprueba que la llave sirva para abrir los secretos ya guardados."""
         guardadas = 0
-        for tabla in (Contrasena, DispositivoSeguridad, AplicacionSeguridad):
+        for tabla in (Contrasena, DispositivoSeguridad):
             consulta = select(func.count()).select_from(tabla)
             consulta = consulta.where(tabla.llave_hmac_cifrada.is_not(None))
             guardadas += db.scalar(consulta)
+        # En aplicaciones la columna es NOT NULL: '' significa sin llave.
+        guardadas += db.scalar(select(func.count()).select_from(AplicacionSeguridad)
+                               .where(AplicacionSeguridad.llave_hmac_cifrada != ''))
 
         if not config.maestra:
             hay_administrador = db.scalar(select(Administrador.id_priv).limit(1))
@@ -101,8 +106,9 @@ class Despliegue:
 
         repo = RepositorioIdentidades(db)
         contrasena_protegida = Contrasenas.guardar(datos.contrasena)
-        admin = repo.crear_persona('administrador', datos, contrasena_protegida)
-        admin.fila.es_master = 1
+        # El máster es la raíz: su es_master = 1 lo emite el despliegue y queda dentro del sello.
+        admin = repo.crear_persona('administrador', datos, contrasena_protegida,
+                                   Emision(db).persona('administrador', datos, es_master=1))
         db.add(Instalacion(id_install=1, instalacion_asegurada=1, id_priv_admin_master=admin.id_priv))
         Confianza(db).establecer(admin, despliegue=True)
         print('Administrador máster creado y vinculado. Identificador público:', admin.id_pub)
@@ -131,6 +137,20 @@ class Despliegue:
             return None
         return self._reemplazar_master(db, master, datos)
 
+    @staticmethod
+    def _pasar_aplicaciones(db, master, nuevo):
+        """Las aplicaciones pasan al nuevo máster. Quién las registró está sellado: se abre cada llave
+        con el dato anterior, se cambia y se vuelve a sellar la misma llave (misma transacción)."""
+        repo = RepositorioIdentidades(db)
+        for app in repo.listar('aplicacion'):
+            if app.registrado_por != master.id_priv:
+                continue
+            llave = Confianza.llave(app) if app.fila.activo and app.llave else None
+            db.execute(update(AplicacionRegistrada).where(AplicacionRegistrada.id_priv_aplicacion == app.id_priv)
+                       .values(id_priv_admin=nuevo.id_priv))
+            if llave is not None:
+                Confianza(db).resellar(app, llave)
+
     def _reemplazar_master(self, db, master, datos):
         """Reemplaza la cuenta y recupera los datos anteriores si falla."""
         copias = self._copiar_llaves_master(master)
@@ -142,8 +162,8 @@ class Despliegue:
             db.execute(delete(Contrasena).where(Contrasena.id_priv_admin == master.id_priv))
             repo = RepositorioIdentidades(db)
             contrasena_protegida = Contrasenas.guardar(datos.contrasena)
-            nuevo = repo.crear_persona('administrador', datos, contrasena_protegida)
-            nuevo.fila.es_master = 1
+            nuevo = repo.crear_persona('administrador', datos, contrasena_protegida,
+                                       Emision(db).persona('administrador', datos, es_master=1))
             instalacion = db.get(Instalacion, 1)
             instalacion.id_priv_admin_master = nuevo.id_priv
             instalacion.instalacion_asegurada = 1
@@ -151,9 +171,7 @@ class Despliegue:
             # Los dispositivos siguen registrados al máster que administra la instalación.
             db.execute(update(DispositivoRegistrado).where(DispositivoRegistrado.id_priv_admin == master.id_priv)
                        .values(id_priv_admin=nuevo.id_priv))
-            from db.mysql.models import AplicacionRegistrada
-            db.execute(update(AplicacionRegistrada).where(AplicacionRegistrada.id_priv_admin == master.id_priv)
-                       .values(id_priv_admin=nuevo.id_priv))
+            self._pasar_aplicaciones(db, master, nuevo)
             db.delete(master.fila)
             db.flush()
             Confianza(db).establecer(nuevo, despliegue=True)

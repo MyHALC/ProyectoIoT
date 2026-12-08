@@ -1,4 +1,3 @@
-
 import base64
 from pydantic import (BaseModel,ConfigDict,Field,field_validator)
 
@@ -18,31 +17,19 @@ class PaqueteCifrado(BaseModel):
         return valor
 
 # ============================
-# PETICIÓN DE LOGIN CIFRADA (DISPOSITIVOS, SIN AAD)
+# PETICIÓN DE LOGIN CIFRADA
 # ============================
 
 class PeticionLoginCifrada(PaqueteCifrado):
     id_cliente: int = Field(..., ge=1)
 
 # ============================
-# PETICIÓN DE LOGIN DESDE EL FRONTEND (CON AAD)
-# ============================
-
-class PeticionLoginFrontend(PeticionLoginCifrada):      # Body: {id_cliente, pl_c, iv, id_app}; lo usan usuarios y administradores
-    id_app: str = Field(..., min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$") # Código de la aplicación que se usará como AAD; sin espacios ni acentos para que siempre dé los mismos bytes
-    @field_validator("id_app", mode="after")       # Después de validar el texto (longitud y caracteres)
-    @classmethod
-    def convertir_bytes(cls, valor):                # Lo entrega en bytes, que es como lo recibe AES-GCM
-        return valor.encode("ascii")                # El patrón solo permite ASCII, así que siempre da los mismos bytes
-
-# ============================
 # PETICIÓN GENÉRICA CIFRADA
 # ============================
 
-class PeticionCifrada(PaqueteCifrado):
-    # Cada petición cifrada identifica la sesión en el paquete exterior.
-    id_sesion: str = Field(..., pattern=r"^[A-Za-z0-9_-]{43}$")
-
+class PeticionCifrada(PaqueteCifrado):                  # Body genérico: solo {pl_c, iv}
+    pass                                                # El id de sesión viaja en la cookie iot_sid, no en el body
+    id_sesion: str = Field(pattern=r'^[A-Za-z0-9_-]{43}$')
 
 # ============================
 # RESPUESTA CIFRADA

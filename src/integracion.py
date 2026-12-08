@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from redis.exceptions import RedisError
 from sqlalchemy.exc import OperationalError
 import uvicorn
-from seguridad.cifrado import config
+from config import config
 from controllers.autenticacion_controller import AutenticacionController
 from db.comprobaciones import comprobar_redis
 from db.sql import obtener_engine
@@ -94,3 +94,4 @@ class Servidor:
 
     def ejecutar(self):
         uvicorn.run(self.app, host='127.0.0.1', port=8000)
+

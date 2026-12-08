@@ -61,6 +61,15 @@ class AutenticacionController:
                     raise error
         except (ValueError, TypeError, KeyError, InvalidTag):
             raise error from None
-        if tipo != 'dispositivo' and not Contrasenas.comprobar(pl.contrasena, entidad.seguridad.contrasena):
+        if tipo == 'aplicacion':
+            if pl.contrasena is not None or not pl.codigo_verificacion:
+                raise error
+            from verificador_aplicaciones import verificar
+            if not verificar(entidad.id_pub, pl.codigo_verificacion):
+                raise error
+        elif pl.codigo_verificacion is not None:
+            raise error
+        if tipo in ('usuario', 'administrador') and not Contrasenas.comprobar(
+                pl.contrasena, entidad.seguridad.contrasena):
             raise HTTPException(401, detail='Usuario o contraseña incorrectos.')
         return SesionesController().iniciar(entidad, llave)

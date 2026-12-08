@@ -1,58 +1,69 @@
-PROYECTO IOT PARA COMPARTIR
+PROYECTO IOT INTEGRADO
 
 ESTRUCTURA
-src/ contiene el servidor que en el equipo original está en backend/.
-frontend/ contiene la aplicación Flask y sus vistas.
-requirements.txt reúne las dependencias del servidor y del frontend.
-Se mantiene la estructura principal ProyectoIoT/src del ZIP de referencia.
-No se ha modificado el código de funcionamiento al empaquetarlo.
+src/ contiene el backend FastAPI, el protocolo cifrado, las herramientas y los modelos.
+frontend/ contiene la interfaz Flask y su adaptador hacia el backend.
+requirements.txt reúne las dependencias de ambos.
 
-PREPARACIÓN EN CADA EQUIPO
-1. Instalar Python compatible con requirements.txt y crear un entorno virtual
-   en la carpeta ProyectoIoT. Se puede crear desde PyCharm.
-2. Con ese entorno activo y desde ProyectoIoT, ejecutar:
+PREPARACIÓN
+1. Crear y activar un entorno virtual en la raíz del proyecto.
+2. Instalar dependencias desde la raíz:
    python -m pip install -r requirements.txt
-3. Tener instalados y activos MariaDB, Redis y MongoDB. Este ZIP no instala
-   sus servicios ni utiliza WSL. Cada compañero configura sus propios accesos.
-4. En una base NUEVA y vacía, importar src/iot2.sql con un cliente de MariaDB.
-   Es una exportación de las 11 tablas actuales SIN filas, cuentas ni contraseñas.
-   Incluye instalacion, definida en los modelos pero omitida en el SQL del ZIP
-   de referencia. No añade tablas a las que ya utiliza el proyecto actual.
-   No ejecutar este archivo sobre una instalación existente sin revisarlo.
-5. Copiar .env.example a src/.env y completar DB_USER y DB_PASSWORD con los
-   accesos propios de MariaDB. Ajustar las direcciones de los servicios si
-   corresponde. No copiar llaves maestras o almacenes privados de otros equipos.
-6. En una terminal con el entorno activo, entrar en src y ejecutar:
+3. Tener activos MariaDB, Redis y MongoDB.
+4. Crear una base MariaDB NUEVA y vacía e importar src/iot2.sql.
+   El SQL incluye las tablas de aplicaciones. No ejecutarlo sobre una base existente
+   sin revisar el esquema y planear una migración.
+5. Copiar .env.example a .env en la raíz y completar los accesos locales de MariaDB.
+   Ajustar las direcciones de Redis y MongoDB si corresponde.
+   El correo SMTP es opcional; sin CORREO_REMITENTE y CORREO_CLAVE_APP no se enviarán
+   credenciales provisionales de nuevas cuentas.
+6. Desde src, ejecutar:
    python -m herramientas.despliegue
-   El despliegue genera la llave maestra y solicita los datos del administrador
-   máster. La contraseña no se muestra mientras se escribe.
-   Estos datos NO vienen creados en el ZIP.
-7. Para preparar o comprobar la colección de telemetría de MongoDB, desde src:
+   El comando genera la llave maestra y solicita los datos del administrador máster.
+   No se incluyen cuentas ni llaves de otros equipos.
+7. Para preparar telemetría de MongoDB, desde src:
    python -m herramientas.mantenimiento preparar-mongo
-   Usar este comando con la instancia de MongoDB propia del equipo.
 
 EJECUCIÓN
-Servidor, desde ProyectoIoT/src:
+Backend, desde src:
    python index.py
-Frontend, en otra terminal desde ProyectoIoT/frontend:
-   python app.py
-Acceder a http://127.0.0.1:5000
-Para acceso del administrador: http://127.0.0.1:5000/admin
+Frontend, desde frontend (con el backend activo):
+   python app_aplicacion.py
+Acceso: http://127.0.0.1:5000
 
-ALTAS Y PRUEBAS POSTERIORES
-Desde src, las herramientas cuentas.py, confianza.py y dispositivos.py
-mantienen las altas y la vinculación de identidades del proyecto actual.
-Los modos reto y HMAC se seleccionan con AUTENTICACION_MODO en src/.env.
-La llave compartida la gestiona el cliente Python; no se escribe en el login.
+APLICACIÓN FRONTEND
+1. Con el backend y sus servicios activos, desde src ejecutar:
+   python -m herramientas.aplicaciones
+   Solo el administrador máster puede registrar una aplicación. Guarda el APLICACION_ID
+   que imprime el comando.
+2. Copiar frontend/.env.example a frontend/.env y configurar APLICACION_ID, BACKEND_URL
+   y una FLASK_SECRET_KEY propia.
+3. Copiar el almacén privado_aplicaciones_iot2 (creado en la raíz por el backend) a
+   frontend/privado_aplicaciones_iot2. Alternativamente, establecer IOT_CLIENTE_DIR
+   en ambos procesos para usar IOT_CLIENTE_DIR/aplicacion.
+4. Las cuentas de usuario y administrador también requieren una identidad local vinculada.
+   El almacén por defecto es frontend/privado_iot2. No copiar llaves mediante Git o correo.
+5. Iniciar con python app_aplicacion.py. Este modo verifica la identidad de la aplicación
+   antes de atender la interfaz. python app.py omite esa verificación.
 
-ARCHIVOS INIT
-Se omitieron 11 __init__.py vacíos o con solo comentarios.
-Se conservan src/db/mysql/models/__init__.py y
-src/db/mongodb/models/__init__.py porque importan los modelos necesarios.
-Python permite las demás carpetas como paquetes de espacio de nombres.
+CONSUMO DE INFORMACIÓN DE DISPOSITIVOS
+- El backend expone GET y POST /api/consumo_info_disp/.
+- GET requiere la cookie de sesión iot_sid. POST usa el protocolo cifrado con la acción
+  consumo_info_disp, disponible para sesiones de usuario y administrador.
+- Los administradores pueden consultar cualquier dispositivo; los usuarios solo los
+  dispositivos con una asignación activa en usuarios_dispositivos.
+- La tabla usuarios_dispositivos se incluye en src/iot2.sql. Para una base creada antes
+  de esta integración, aplicar una migración que cree esa tabla; no volver a importar
+  el SQL completo sobre una base existente.
+- Para asignar un dispositivo, insertar una fila activa en usuarios_dispositivos.
+  La consulta requiere MongoDB activo y la colección registros_iot preparada.
+- Parámetros opcionales: id_pub_dispositivo, solo_ultimo, desde, hasta, limite y
+  desplazamiento. solo_ultimo es true por defecto; desde/hasta deben incluir zona horaria.
 
-NO INCLUIDO
-Entornos virtuales, configuración real .env, llaves, almacenes de identidades,
-sesiones guardadas, filas de bases de datos, registros de auditoría, cachés,
-archivos de PyCharm, historial Git, documentos y AppAngular.
-La instalación original permanece intacta.
+SEGURIDAD Y COMPATIBILIDAD
+- No subir .env, almacenes privados, llaves ni datos locales.
+- El SQL está destinado a una base nueva y vacía. La actualización de una instalación
+  previa requiere revisar manualmente el esquema antes de ejecutarla.
+- Los modos reto y HMAC se seleccionan con AUTENTICACION_MODO.
+- MINUTOS_SESION_APLICACION controla la duración de sesión de las aplicaciones
+  (240 minutos por defecto).

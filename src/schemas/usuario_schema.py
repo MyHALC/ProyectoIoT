@@ -71,6 +71,20 @@ class UsuarioConsultaCorreo(CorreoBase):
     pass
 
 
+class UsuarioPerfilActualizar(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    usuario: str = Field(
+        ..., min_length=3, max_length=30, pattern=r"^[A-Za-z0-9._-]+$"
+    )
+    contrasena_actual: str = Field(..., min_length=1, max_length=128)
+
+    @field_validator("usuario", mode="before")
+    @classmethod
+    def limpiar_usuario(cls, valor):
+        return valor.strip() if isinstance(valor, str) else valor
+
+
 class UsuarioListado(BaseModel):
 
     limite: int = Field(

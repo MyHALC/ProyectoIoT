@@ -24,7 +24,7 @@ def _nuevo_contador():
 
 class Protocolo:
     servidor = 'iot-hogar-local-v1'
-    tipos = {'usuario', 'administrador', 'dispositivo'}
+    tipos = {'usuario', 'administrador', 'dispositivo', 'aplicacion'}
 
     @staticmethod
     def json(datos):
@@ -66,7 +66,7 @@ class Protocolo:
         return hmac.digest(llave_hmac, cls.json(mensaje), hashlib.sha256).hex()
 
     @classmethod
-    def login(cls, identidad, tipo, config, contrasena=None, reto=None):
+    def login(cls, identidad, tipo, config, contrasena=None, reto=None, requisitos=None):
         if config.get('servidor') != cls.servidor or config.get('version') != 3 or config.get('metodo') not in ('reto', 'hmac'):
             raise ValueError('Configuración de autenticación incompatible.')
         publico = identidad['id_cliente']
@@ -75,6 +75,10 @@ class Protocolo:
         datos = {'proposito': 'login', 'servidor': cls.servidor, 'id_cliente': publico, 'tipo': tipo, 'metodo': modo}
         if contrasena is not None:
             datos['contrasena'] = contrasena
+        for clave, valor in (requisitos or {}).items():
+            if clave in datos or clave in ('reto', 'nonce', 'emitida', 'epoca', 'firma'):
+                raise ValueError('Los requisitos no pueden reemplazar campos del login.')
+            datos[clave] = valor
         if modo == 'reto':
             if (not reto or reto['id_cliente'] != publico or reto['tipo'] != tipo or
                     reto['servidor'] != cls.servidor or reto['expira'] <= time.time()):

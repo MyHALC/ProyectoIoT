@@ -13,6 +13,7 @@ class Configuracion:
         self.servidor = 'iot-hogar-local-v1'
         self.modo = os.getenv('AUTENTICACION_MODO', 'reto').strip().lower()
         self.ttl = 60 * int(os.getenv('MINUTOS_SESION', '30'))
+        self.ttl_aplicacion = 60 * int(os.getenv('MINUTOS_SESION_APLICACION', '240'))
         self.reto_ttl = 120
         self.hmac_ttl = 60
         redis_host = os.getenv('REDIS_HOST', '127.0.0.1')
@@ -34,8 +35,12 @@ class Configuracion:
         self.maestra = os.getenv('LLAVE_MAESTRA', '').strip()
         self.bd = os.environ.setdefault('DB_NAME', 'iot2')
         os.environ.setdefault('DB_USER', 'iot_app')
-        if self.modo not in {'reto', 'hmac'} or self.ttl <= 0 or not self.prefijo:
+        if (self.modo not in {'reto', 'hmac'} or self.ttl <= 0 or
+                self.ttl_aplicacion <= 0 or not self.prefijo):
             raise ValueError('Revisa el modo, la duración de sesión y el prefijo Redis.')
+
+    def duracion_sesion(self, tipo):
+        return self.ttl_aplicacion if tipo == 'aplicacion' else self.ttl
 
     def verificar_bd(self):
         pruebas = os.getenv('IOT2_PRUEBAS') == '1' and re.fullmatch(r'iot2_pruebas_[0-9a-f]{12}', self.bd)

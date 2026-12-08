@@ -26,11 +26,14 @@ def _clave(session_id: str) -> str:
 def crear_sesion(
     tipo_cuenta: str,
     id_pub: int,
-    llave_sesion: str | None = None
+    llave_sesion: str | None = None,
+    ttl: int = SESSION_TTL,
 ) -> str:
 
-    if tipo_cuenta not in ("usuario", "administrador", "dispositivo"):
+    if tipo_cuenta not in ("usuario", "administrador", "dispositivo", "aplicacion"):
         raise ValueError("Tipo de cuenta no válido")
+    if ttl <= 0:
+        raise ValueError("La duración de la sesión debe ser positiva")
 
     if id_pub <= 0:
         raise ValueError("Identificador no válido")
@@ -51,7 +54,7 @@ def crear_sesion(
             mapping=datos
         )
 
-        pipe.expire(clave, SESSION_TTL)
+        pipe.expire(clave, ttl)
 
         pipe.execute()
 
@@ -77,7 +80,7 @@ def obtener_sesion(session_id: str) -> dict | None:
     except (KeyError, TypeError, ValueError):
         return None
 
-    if tipo_cuenta not in ("usuario", "administrador", "dispositivo"):
+    if tipo_cuenta not in ("usuario", "administrador", "dispositivo", "aplicacion"):
         return None
 
     if id_pub <= 0:

@@ -53,6 +53,9 @@ class Confianza:
         else:
             if responsable is None or responsable.tipo != 'administrador':
                 raise ValueError('Se requiere un administrador autorizado.')
+            if entidad.tipo == 'aplicacion':
+                from controllers.administradores_controller import AdministradoresController
+                AdministradoresController.validar_master(responsable, self.db)
             self.llave(responsable)
         if entidad.fila not in self.db:
             raise ValueError('La identidad debe pertenecer a la sesión SQL actual.')
@@ -84,9 +87,12 @@ class Confianza:
     def revocar(self, entidad, responsable):
         if responsable.tipo != 'administrador':
             raise ValueError('Se requiere un administrador autorizado.')
+        if entidad.tipo == 'aplicacion':
+            from controllers.administradores_controller import AdministradoresController
+            AdministradoresController.validar_master(responsable, self.db)
         self.llave(responsable)
         entidad.fila.activo = 0
-        entidad.seguridad.llave_hmac_cifrada = None
+        entidad.seguridad.llave_hmac_cifrada = '' if entidad.tipo == 'aplicacion' else None
         self.db.commit()
         self.invalidar(entidad)
         Auditoria.registrar('confianza_revocada', tipo=entidad.tipo, id_cliente=entidad.id_pub,

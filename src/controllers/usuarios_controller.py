@@ -1,11 +1,15 @@
 from fastapi import HTTPException
+from cryptography.exceptions import InvalidTag
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from config import config
 from db.mysql.models import Contrasena
 from db.mysql.repositorio import RepositorioIdentidades
 from db.redis.connection import redis_client
 from seguridad.confianza import Confianza, Contrasenas
+from seguridad.almacen_llaves import AlmacenLlaves
+from seguridad.protocolo import Protocolo
+from schemas.usuario_schema import UsuarioPerfilActualizar
 from servicios.correo import Correo
 
 
@@ -68,6 +72,47 @@ class UsuariosController:
         if not activo:
             Confianza.invalidar(destino)
         return {'id_pub': destino.id_pub, 'activo': bool(destino.fila.activo)}
+
+    def actualizar_perfil(self, datos, db, entidad):
+        if self.tipo != 'usuario' or entidad.tipo != 'usuario':
+            raise HTTPException(403, detail='Esta operación solo está disponible para usuarios.')
+        cambio = UsuarioPerfilActualizar.model_validate(datos)
+        if not Contrasenas.comprobar(cambio.contrasena_actual, entidad.seguridad.contrasena):
+            raise HTTPException(401, detail='La contraseña actual es incorrecta.')
+        try:
+            llave = Confianza.llave(entidad)
+        except (ValueError, InvalidTag):
+            raise HTTPException(401, detail='La identidad no tiene confianza vigente.') from None
+        identidad = {'id_cliente': entidad.id_pub, 'llave': Protocolo.base64(llave)}
+        with redis_client.lock(config.prefijo + 'altas-personas', timeout=30, blocking_timeout=5):
+            try:
+                repo = RepositorioIdentidades(db)
+                alias_nuevo = cambio.usuario.casefold()
+                for tipo in ('usuario', 'administrador'):
+                    for cuenta in repo.listar(tipo):
+                        if cuenta.tipo == entidad.tipo and cuenta.id_priv == entidad.id_priv:
+                            continue
+                        if any(alias and alias.casefold() == alias_nuevo for alias in cuenta.alias()):
+                            raise HTTPException(409, detail='El nombre de usuario ya está registrado.')
+
+                with AlmacenLlaves('usuario').actualizar_aliases(
+                    entidad.alias(), {cambio.usuario, entidad.correo}, identidad
+                ):
+                    entidad.fila.usuario = cambio.usuario
+                    db.commit()
+                return entidad.publica()
+            except HTTPException:
+                db.rollback()
+                raise
+            except IntegrityError as error:
+                db.rollback()
+                raise HTTPException(409, detail='El nombre de usuario ya está registrado.') from error
+            except SQLAlchemyError:
+                db.rollback()
+                raise
+            except ValueError as error:
+                db.rollback()
+                raise HTTPException(409, detail='No se pudo actualizar el nombre de usuario.') from error
 
     def cambiar_contrasena(self, contrasena_nueva, db, entidad, *, provisional, contrasena_actual=None):
         credenciales = db.scalar(select(Contrasena).where(

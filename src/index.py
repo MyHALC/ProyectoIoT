@@ -17,7 +17,8 @@ from db.sql import obtener_engine
 from db.mysql.esquema import EsquemaIoT2
 from seguridad.cifrado import ProtectorLlaves
 from routes import usuarios_routes, administradores_routes, dispositivos_routes, sesiones_routes, registros_iot_routes
-from routes import instalacion_routes, perfil_routes
+from routes import instalacion_routes, perfil_routes, aplicaciones_routes
+from routes import consumo_disp_routes
 from seguridad.auditoria import Auditoria
 
 
@@ -49,7 +50,9 @@ class Servidor:
         for prefijo, router in (('usuarios', usuarios_routes.router), ('administradores', administradores_routes.router),
                                 ('dispositivos', dispositivos_routes.router), ('sesiones', sesiones_routes.router),
                                 ('comunicacion', sesiones_routes.comunicacion), ('registros-iot', registros_iot_routes.router),
-                                ('instalacion', instalacion_routes.router), ('perfil', perfil_routes.router)):
+                                ('instalacion', instalacion_routes.router), ('perfil', perfil_routes.router),
+                                ('aplicaciones', aplicaciones_routes.router),
+                                ('consumo_info_disp', consumo_disp_routes.router)):
             self.app.include_router(router, prefix='/api/' + prefijo, tags=[prefijo])
         self.app.get('/api/autenticacion/configuracion/')(AutenticacionController.configuracion)
         self.app.get('/')(self.inicio)

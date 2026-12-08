@@ -117,4 +117,51 @@ CREATE TABLE `usuarios_nombres` (
   CONSTRAINT `fk_usu_nombres_usuarios` FOREIGN KEY (`id_priv`) REFERENCES `usuarios` (`id_priv`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE `usuarios_dispositivos` (
+  `id_priv_usuario` int(10) unsigned NOT NULL,
+  `id_priv_dispositivo` int(10) unsigned NOT NULL,
+  `fecha_asignacion` timestamp NULL DEFAULT current_timestamp(),
+  `activo` tinyint(1) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id_priv_usuario`,`id_priv_dispositivo`),
+  KEY `fk_usuario_dispositivo_dispositivo` (`id_priv_dispositivo`),
+  CONSTRAINT `fk_usuario_dispositivo_usuario` FOREIGN KEY (`id_priv_usuario`) REFERENCES `usuarios` (`id_priv`) ON DELETE CASCADE,
+  CONSTRAINT `fk_usuario_dispositivo_dispositivo` FOREIGN KEY (`id_priv_dispositivo`) REFERENCES `dispositivos` (`id_priv`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Aplicaciones (frontends): solo el administrador máster las registra.
+CREATE TABLE `aplicaciones` (
+  `id_priv` int(10) unsigned NOT NULL,
+  `id_pub` int(10) unsigned NOT NULL,
+  `activo` tinyint(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id_priv`),
+  UNIQUE KEY `id_pub` (`id_pub`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `aplicaciones_info` (
+  `id_priv` int(10) unsigned NOT NULL,
+  `nombre` varchar(50) NOT NULL,
+  `tipo_app` varchar(20) NOT NULL,
+  `origen_cors` varchar(150) DEFAULT NULL,
+  PRIMARY KEY (`id_priv`),
+  UNIQUE KEY `origen_cors` (`origen_cors`),
+  CONSTRAINT `fk_app_info` FOREIGN KEY (`id_priv`) REFERENCES `aplicaciones` (`id_priv`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `aplicaciones_registradas` (
+  `id_priv_admin` int(10) unsigned NOT NULL,
+  `id_priv_aplicacion` int(10) unsigned NOT NULL,
+  `fecha_registro` timestamp NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id_priv_admin`,`id_priv_aplicacion`),
+  UNIQUE KEY `id_priv_aplicacion` (`id_priv_aplicacion`),
+  CONSTRAINT `fk_app_reg_admin` FOREIGN KEY (`id_priv_admin`) REFERENCES `administradores` (`id_priv`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_app_reg_app` FOREIGN KEY (`id_priv_aplicacion`) REFERENCES `aplicaciones` (`id_priv`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `aplicaciones_seguridad` (
+  `id_priv` int(10) unsigned NOT NULL,
+  `llave_hmac_cifrada` varchar(255) NOT NULL,
+  PRIMARY KEY (`id_priv`),
+  CONSTRAINT `fk_app_seguridad` FOREIGN KEY (`id_priv`) REFERENCES `aplicaciones` (`id_priv`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS=1;

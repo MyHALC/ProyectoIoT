@@ -1,8 +1,7 @@
-"""Fotos de perfil guardadas en el servidor del backend general.
+#Fotos de perfil guardadas en el servidor del backend general.
+#Carpeta configurable con FOTOS_DIR en src/.env (por defecto ProyectoIoT_Backend/datos/fotos_perfil).
+#Cada cuenta tiene como máximo una foto, nombrada por su tipo e ID público.
 
-Carpeta configurable con FOTOS_DIR en src/.env (por defecto ProyectoIoT_Backend/datos/fotos_perfil).
-Cada cuenta tiene como máximo una foto, nombrada por su tipo e ID público.
-"""
 import base64
 import os
 import secrets

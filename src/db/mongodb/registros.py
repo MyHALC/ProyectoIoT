@@ -21,10 +21,7 @@ from schemas.registro_iot_schema import (
     MongoConexionResponse
 )
 
-
-# ===============================
 # CONVERTIR MODELO A RESPUESTA
-# ===============================
 
 def convertir_respuesta(
     registro: RegistroIoT
@@ -39,9 +36,7 @@ def convertir_respuesta(
     )
 
 
-# ===============================
 # VERIFICAR CONEXIÓN
-# ===============================
 
 def verificar_conexion_mongo() -> MongoConexionResponse:
 
@@ -89,10 +84,7 @@ def verificar_conexion_mongo() -> MongoConexionResponse:
         tipo="timeseries"
     )
 
-
-# ===============================
 # REGISTRAR LECTURA
-# ===============================
 
 def registrar_datos_iot(
     datos: RegistroIoTEntrada
@@ -128,9 +120,7 @@ def registrar_datos_iot(
     return convertir_respuesta(registro)
 
 
-# ===============================
 # OBTENER ÚLTIMO REGISTRO
-# ===============================
 
 def obtener_ultimo_registro(
     datos: RegistroIoTConsulta

@@ -3,7 +3,10 @@ import secrets
 from sqlalchemy import and_, or_, select
 from .models import (Usuario, UsuarioNombre, Administrador, AdministradorNombre, Correo,
                      Contrasena, Dispositivo, DispositivoInfo, DispositivoSeguridad,
-                     DispositivoRegistrado)
+                     DispositivoRegistrado, Aplicacion, AplicacionInfo, AplicacionSeguridad,
+                     AplicacionRegistrada)
+
+SIN_PERSONA = ('dispositivo', 'aplicacion')
 
 
 @dataclass(frozen=True)
@@ -27,12 +30,14 @@ class Identidad:
         return self.seguridad.llave_hmac_cifrada
 
     def alias(self):
-        return {str(self.id_pub)} if self.tipo == 'dispositivo' else {self.fila.usuario, self.correo}
+        return {str(self.id_pub)} if self.tipo in SIN_PERSONA else {self.fila.usuario, self.correo}
 
     def publica(self):
         datos = {'id_pub': self.id_pub, 'activo': bool(self.fila.activo), 'nombre': self.info.nombre}
         if self.tipo == 'dispositivo':
             return {**datos, 'tipo_disp': self.info.tipo_disp}
+        if self.tipo == 'aplicacion':
+            return {**datos, 'tipo_app': self.info.tipo_app, 'origen_cors': self.info.origen_cors}
         datos['contra_cambiada'] = self.seguridad.contra_cambiada
         if self.tipo == 'administrador':
             datos['es_master'] = bool(self.fila.es_master)
@@ -53,6 +58,8 @@ class RepositorioIdentidades:
         return (tabla.id_priv_admin == id_priv, tabla.id_priv_usuario.is_(None))
 
     def tabla(self, tipo):
+        if tipo == 'aplicacion':
+            return Aplicacion
         return Dispositivo if tipo == 'dispositivo' else self.personas[tipo][0]
 
     def componer(self, tipo, fila):
@@ -61,6 +68,10 @@ class RepositorioIdentidades:
         if tipo == 'dispositivo':
             datos = self.db.get(DispositivoInfo, fila.id_priv)
             seguridad = self.db.get(DispositivoSeguridad, fila.id_priv)
+            return Identidad(tipo, fila, seguridad, datos) if datos and seguridad else None
+        if tipo == 'aplicacion':
+            datos = self.db.get(AplicacionInfo, fila.id_priv)
+            seguridad = self.db.get(AplicacionSeguridad, fila.id_priv)
             return Identidad(tipo, fila, seguridad, datos) if datos and seguridad else None
         datos = self.db.get(self.personas[tipo][1], fila.id_priv)
         correo = self.db.scalar(select(Correo).where(*self.propietario(Correo, tipo, fila.id_priv)))
@@ -132,3 +143,19 @@ class RepositorioIdentidades:
         self.db.add_all([info, seguridad, DispositivoRegistrado(id_priv_admin=admin.id_priv, id_priv_dispositivo=privado)])
         self.db.flush()
         return Identidad('dispositivo', fila, seguridad, info)
+
+    def crear_aplicacion(self, datos, admin):
+        if datos.origen_cors is not None and self.db.scalar(
+                select(AplicacionInfo.id_priv).where(AplicacionInfo.origen_cors == datos.origen_cors)) is not None:
+            raise ValueError('El origen CORS ya está registrado.')
+        privado, publico = self.ids(Aplicacion)
+        fila = Aplicacion(id_priv=privado, id_pub=publico, activo=0)
+        self.db.add(fila)
+        self.db.flush()
+        info = AplicacionInfo(id_priv=privado, nombre=datos.nombre, tipo_app=datos.tipo_app,
+                              origen_cors=datos.origen_cors)
+        seguridad = AplicacionSeguridad(id_priv=privado, llave_hmac_cifrada='')
+        relacion = AplicacionRegistrada(id_priv_admin=admin.id_priv, id_priv_aplicacion=privado)
+        self.db.add_all([info, seguridad, relacion])
+        self.db.flush()
+        return Identidad('aplicacion', fila, seguridad, info)

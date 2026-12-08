@@ -1,15 +1,11 @@
-__pycache__/
-*.py[cod]
+.env
 .venv/
 venv/
-.env
-*.log
-logs/
+__pycache__/
+*.py[cod]
 .pytest_cache/
 .coverage
 htmlcov/
-privado*/
-*.key
-*.pem
-# Fotos de perfil guardadas por el servidor
-datos/
+.idea/
+.vscode/
+*.log

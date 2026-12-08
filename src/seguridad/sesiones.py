@@ -38,10 +38,11 @@ class RepositorioSesiones:
                     salt=id_sesion.encode('ascii'), info=contexto).derive(material)
 
     def crear(self, entidad):
+        ttl = config.duracion_sesion(entidad.tipo)
         # El modulo original genera el ID; la llave definitiva se publica antes de entregarlo.
         protector = ProtectorLlaves(config.maestra)
         provisional = protector.proteger(secrets.token_bytes(32), b'sesion-pendiente')
-        id_sesion = sesiones.crear_sesion(entidad.tipo, entidad.id_pub, provisional)
+        id_sesion = sesiones.crear_sesion(entidad.tipo, entidad.id_pub, provisional, ttl=ttl)
         clave = sesiones._clave(id_sesion)
         referencia = cache._clave(self.referencia_cliente(entidad))
         contador = cache._clave(self.contador(id_sesion))
@@ -61,16 +62,16 @@ class RepositorioSesiones:
                         pipe.multi()
                         # El hash conserva solo los tres campos del contrato acordado.
                         pipe.hset(clave, 'llave_sesion', protegida)
-                        pipe.expire(clave, config.ttl)
+                        pipe.expire(clave, ttl)
                         # El indice y contador son valores de la cache generica del ZIP.
-                        pipe.set(referencia, json.dumps(id_sesion), ex=config.ttl)
-                        pipe.set(contador, json.dumps(0), ex=config.ttl)
+                        pipe.set(referencia, json.dumps(id_sesion), ex=ttl)
+                        pipe.set(contador, json.dumps(0), ex=ttl)
                         if anterior:
                             pipe.delete(sesiones._clave(anterior), cache._clave(self.contador(anterior)))
                         pipe.execute()
                         return {'id_sesion': id_sesion, 'llave_sesion': Protocolo.base64(llave),
                                 'id_cliente': entidad.id_pub, 'tipo': entidad.tipo,
-                                'expira': int(time.time()) + config.ttl,
+                                'expira': int(time.time()) + ttl,
                                 'proposito': 'inicio-sesion', 'servidor': config.servidor}
                     except WatchError:
                         continue

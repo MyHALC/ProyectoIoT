@@ -1,4 +1,9 @@
-from fastapi import APIRouter, Depends
+from typing import Annotated
+from controllers.administradores_controller import AdministradoresController
+from db.redis.session_repository import SESSION_COOKIE
+from schemas.dispositivo_schema import DispositivoConsultaID, DispositivoConsultaAdministrador, DispositivoListado, DispositivoResponse
+from controllers.dispositivos_controller import DispositivosController
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 from controllers.autenticacion_controller import AutenticacionController
 from controllers.sesiones_controller import SesionesController
@@ -39,3 +44,42 @@ def consultar_dispositivo(datos: PeticionCifrada, db: Session = Depends(obtener_
 @router.post('/por-administrador', response_model=RespuestaCifrada)
 def consultar_por_administrador(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
     return SesionesController().procesar_peticion(datos, db, 'dispositivos_por_admin')
+
+
+# Consultas del ZIP: se identifica al administrador mediante su sesión vigente.
+@router.get('/por-id', response_model=DispositivoResponse)
+def obtener_dispositivo(datos: Annotated[DispositivoConsultaID, Query()], request: Request,
+                        db: Session = Depends(obtener_db)):
+    responsable = AdministradoresController.validar_administrador_activo(request.cookies.get(SESSION_COOKIE), db)
+    return DispositivosController.consultar_por_id(datos.model_dump(), db, responsable)
+
+
+@router.get('/por-administrador', response_model=list[DispositivoResponse])
+def obtener_por_administrador(datos: Annotated[DispositivoConsultaAdministrador, Query()], request: Request,
+                             db: Session = Depends(obtener_db)):
+    responsable = AdministradoresController.validar_administrador_activo(request.cookies.get(SESSION_COOKIE), db)
+    return DispositivosController.consultar_por_administrador(datos.model_dump(), db, responsable)
+
+
+@router.get('/', response_model=list[DispositivoResponse])
+def listar_dispositivos(datos: Annotated[DispositivoListado, Query()], request: Request, response: Response,
+                        db: Session = Depends(obtener_db)):
+    AdministradoresController.validar_administrador_activo(request.cookies.get(SESSION_COOKIE), db)
+    dispositivos = DispositivosController().listar(db)
+    response.headers['X-Total-Count'] = str(len(dispositivos))
+    return dispositivos[:datos.limite]
+
+
+# Las modificaciones conservan el protocolo cifrado y los permisos existentes.
+@router.patch('/{id_pub}', response_model=RespuestaCifrada)
+def integracion_actualizar(id_pub: int, datos: PeticionCifrada, request: Request,
+                          db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(
+        datos, db, 'actualizar_dispositivo', id_requerido=id_pub, id_cookie=request.cookies.get(SESSION_COOKIE))
+
+
+@router.patch('/{id_pub}/activo', response_model=RespuestaCifrada)
+def integracion_estado(id_pub: int, datos: PeticionCifrada, request: Request,
+                      db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(
+        datos, db, 'estado_dispositivo', id_requerido=id_pub, id_cookie=request.cookies.get(SESSION_COOKIE))

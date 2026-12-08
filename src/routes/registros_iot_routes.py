@@ -26,3 +26,24 @@ def registrar(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
 def ultima(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
     # Reconstruye la petición de sesión antes de consultar la lectura.
     return controller.procesar_peticion(datos, db, 'ultima_lectura')
+
+
+# Estas consultas viajan cifradas, igual que registrar y consultar la última lectura.
+@router.post('/historial', response_model=RespuestaCifrada)
+def historial(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return controller.procesar_peticion(datos, db, 'historial_lecturas')
+
+
+@router.post('/resumen', response_model=RespuestaCifrada)
+def resumen(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return controller.procesar_peticion(datos, db, 'resumen_lecturas')
+
+
+@router.post('/alertas', response_model=RespuestaCifrada)
+def alertas(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return controller.procesar_peticion(datos, db, 'alertas_lecturas')
+
+
+@router.post('/consumo', response_model=RespuestaCifrada)
+def consumo(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return controller.procesar_peticion(datos, db, 'consumo_lecturas')

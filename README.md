@@ -1,56 +1,39 @@
-# ProyectoIoT_Backend
+# ProyectoIoT — Backend
 
-Backend general aprobado: conserva el código de `src/`, sus rutas FastAPI, controladores,
-esquemas, seguridad, protocolo de autenticación y acceso a MariaDB, Redis y MongoDB.
+Backend FastAPI de ProyectoIoT. Conserva la implementación original de identidades,
+autenticación, cifrado, sesiones, endpoints, entidades, validaciones y persistencia.
 
-## Alcance de esta separación
+## Estructura
+- `src/`: aplicación FastAPI, controladores, rutas, esquemas, seguridad y persistencia.
+- `src/db/mysql/`: modelos y repositorio MariaDB.
+- `src/db/redis/`: almacenamiento de sesiones y autenticación.
+- `src/db/mongodb/`: conexión, modelo y operaciones de telemetría.
+- `src/iot2.sql`: esquema SQL incluido en el proyecto.
 
-- Se conservó íntegramente el contenido funcional de `src/` del ZIP original.
-- Se retiró la carpeta `frontend/` antigua, que contenía una interfaz Flask separada.
-- Se retiró Flask de `requirements.txt`: el código de `src/` no importa Flask y el mini backend
-  ahora vive en el proyecto Frontend.
-- No se cambiaron endpoints, controladores, modelos, autenticación reto/HMAC ni cifrado.
-- No se incluyeron `.env`, llaves privadas, almacenes locales ni datos de ejecución.
+## Preparación
+1. Instala Python compatible con el proyecto y crea un entorno virtual.
+2. Instala dependencias: `python -m pip install -r requirements.txt`.
+3. Copia `.env.example` como `src/.env` y configura MariaDB, Redis y MongoDB.
+   `src/config.py` carga ese archivo. No compartas ni subas `.env`.
+4. Prepara una base MariaDB nueva siguiendo las instrucciones del esquema. No importes
+   el SQL sobre una instalación existente sin revisar las migraciones.
+5. Desde `src/`, ejecuta `python -m herramientas.despliegue`.
+6. Prepara la colección Time Series de MongoDB:
 
-## Instalación
+   `python -m herramientas.mantenimiento preparar-mongo`
 
-Requiere Python compatible con las dependencias fijadas, MariaDB/MySQL, Redis y MongoDB.
+7. Comprueba servicios:
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-Copy-Item .env.example .env
-```
+   `python -m herramientas.mantenimiento conexiones`
 
-Completa `.env` con los datos locales. No compartas ese archivo.
+8. Inicia desde `src/` con `python index.py`. Dirección: `http://127.0.0.1:8000`.
 
-## Ejecución
+## MongoDB
+La conexión está implementada en `src/db/mongodb/connection.py` y `src/db/mongo.py`.
+La colección `registros_iot` se prepara explícitamente con el comando anterior; el
+arranque normal no crea colecciones automáticamente. Comprobación HTTP:
+`GET /api/registros-iot/conexion`.
 
-Desde la carpeta del proyecto:
-
-```powershell
-cd src
-python main.py
-```
-
-El servidor queda configurado en `http://127.0.0.1:8000`.
-La documentación interactiva de FastAPI se encuentra en `http://127.0.0.1:8000/docs`.
-
-Antes de iniciar, debe haberse realizado el despliegue inicial y generado la llave maestra
-con las herramientas existentes del proyecto. Consulta `src/herramientas/despliegue.py`
-y las instrucciones del equipo responsable del backend.
-
-## Rutas
-
-Las rutas oficiales están registradas en `src/index.py` y se conservan sin renombrar.
-Incluyen `/api/usuarios`, `/api/administradores`, `/api/dispositivos`,
-`/api/sesiones`, `/api/comunicacion`, `/api/registros-iot` y
-`/api/autenticacion/configuracion/`.
-
-## Seguridad
-
-- No subir `.env`, llaves maestras, llaves privadas ni carpetas `privado*`.
-- Mantener `AUTENTICACION_MODO=reto` según el despliegue aprobado.
-- No cambiar el protocolo ni crear autenticación paralela en el mini backend.
+El frontend se entrega en un repositorio separado y debe apuntar a este backend mediante
+`BACKEND_URL`. No incluyas `.env`, almacenes privados de identidades ni llaves maestras
+en Git o en los ZIP.

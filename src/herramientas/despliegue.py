@@ -14,7 +14,10 @@ from config import config
 from db.comprobaciones import comprobar_redis, error_mariadb
 from db.sql import obtener_engine
 from db.mysql.esquema import EsquemaIoT2
-from db.mysql.models import Administrador, Contrasena, Correo, DispositivoRegistrado, DispositivoSeguridad, Instalacion
+from db.mysql.models import (
+    Administrador, AplicacionRegistrada, AplicacionSeguridad, Contrasena, Correo,
+    DispositivoRegistrado, DispositivoSeguridad, Instalacion
+)
 from db.mysql.repositorio import RepositorioIdentidades
 from seguridad.cifrado import ProtectorLlaves, contexto_identidad
 from seguridad.almacen_llaves import AlmacenLlaves
@@ -28,9 +31,11 @@ class Despliegue:
     def validar_llave_maestra(db):
         """Comprueba que la llave sirva para abrir los secretos ya guardados."""
         guardadas = 0
-        for tabla in (Contrasena, DispositivoSeguridad):
+        for tabla in (Contrasena, DispositivoSeguridad, AplicacionSeguridad):
             consulta = select(func.count()).select_from(tabla)
             consulta = consulta.where(tabla.llave_hmac_cifrada.is_not(None))
+            if tabla is AplicacionSeguridad:
+                consulta = consulta.where(tabla.llave_hmac_cifrada != '')
             guardadas += db.scalar(consulta)
 
         if not config.maestra:
@@ -42,7 +47,7 @@ class Despliegue:
             protector = ProtectorLlaves(config.maestra)
             comprobadas = 0
             repo = RepositorioIdentidades(db)
-            for tipo in ('usuario', 'administrador', 'dispositivo'):
+            for tipo in ('usuario', 'administrador', 'dispositivo', 'aplicacion'):
                 for entidad in repo.listar(tipo):
                     if entidad.llave:
                         protector.abrir(entidad.llave, contexto_identidad(entidad))
@@ -150,6 +155,8 @@ class Despliegue:
             db.flush()
             # Los dispositivos siguen registrados al máster que administra la instalación.
             db.execute(update(DispositivoRegistrado).where(DispositivoRegistrado.id_priv_admin == master.id_priv)
+                       .values(id_priv_admin=nuevo.id_priv))
+            db.execute(update(AplicacionRegistrada).where(AplicacionRegistrada.id_priv_admin == master.id_priv)
                        .values(id_priv_admin=nuevo.id_priv))
             db.delete(master.fila)
             db.flush()

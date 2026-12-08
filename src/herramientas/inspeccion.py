@@ -59,7 +59,7 @@ class Inspeccion:
     def cuentas():
         with obtener_sessionmaker()() as db:
             repo = RepositorioIdentidades(db)
-            for tipo in ('usuario', 'administrador', 'dispositivo'):
+            for tipo in ('usuario', 'administrador', 'dispositivo', 'aplicacion'):
                 for cuenta in repo.listar(tipo):
                     print(tipo, json.dumps(cuenta.publica(), ensure_ascii=False))
 

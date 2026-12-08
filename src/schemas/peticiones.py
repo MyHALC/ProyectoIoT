@@ -2,7 +2,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
-Tipo = Literal['usuario', 'administrador', 'dispositivo']
+Tipo = Literal['usuario', 'administrador', 'dispositivo', 'aplicacion']
 
 
 class ModeloEstricto(BaseModel):
@@ -30,6 +30,7 @@ class LoginBase(ModeloEstricto):
     id_cliente: int = Field(ge=1, le=4294967295)
     tipo: Tipo
     contrasena: str | None = Field(default=None, min_length=1, max_length=128)
+    codigo_verificacion: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class LoginReto(LoginBase):

@@ -1,3 +1,4 @@
+from schemas.dispositivo_schema import DispositivoActualizar
 from fastapi import HTTPException
 from db.mysql.repositorio import RepositorioIdentidades
 from seguridad.confianza import Confianza
@@ -54,3 +55,14 @@ class DispositivosController:
 
     def listar(self, db):
         return [entidad.publica() for entidad in RepositorioIdentidades(db).listar('dispositivo')]
+
+
+    def actualizar(self, id_pub, datos, db, responsable):
+        # Reutiliza la consulta autorizada y actualiza solo nombre/tipo en la tabla existente.
+        self.consultar_por_id({'id_pub': id_pub}, db, responsable)
+        cambio = DispositivoActualizar.model_validate({k: v for k, v in datos.items() if k != 'id_pub'})
+        entidad = RepositorioIdentidades(db).por_id('dispositivo', id_pub)
+        for campo, valor in cambio.model_dump(exclude_none=True).items():
+            setattr(entidad.info, campo, valor)
+        db.commit()
+        return entidad.publica()

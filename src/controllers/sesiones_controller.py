@@ -1,3 +1,4 @@
+from db.redis.session_repository import SESSION_COOKIE, COOKIE_PATH
 import hashlib
 import secrets
 import time
@@ -51,7 +52,10 @@ class SesionesController:
         # Su SHA-256 viaja dentro de la petición cifrada y se comprueba antes de usarlo.
         self.archivo = archivo
 
-    def procesar_peticion(self, paquete, db, accion_requerida=None, id_requerido=None):
+    def procesar_peticion(self, paquete, db, accion_requerida=None, id_requerido=None, id_cookie=None, response=None):
+        # La cookie del ZIP, si se envía, debe coincidir con el paquete cifrado.
+        if id_cookie and id_cookie != paquete.id_sesion:
+            raise HTTPException(401, detail='Los identificadores de sesión no coinciden.')
         # Consulta, descifra, valida, ejecuta y responde.
         repo = RepositorioSesiones()
         # Busca la sesión usando el ID exterior del paquete.
@@ -81,9 +85,11 @@ class SesionesController:
             ok, resultado = False, 'Los datos de la operación no son válidos.'
         # Prepara la respuesta cifrada mientras la llave sigue en Redis.
         respuesta = self._cifrar_respuesta(peticion, ok, resultado)
-        if peticion.accion == 'salir':
+        if ok and peticion.accion in ('salir', 'cerrar_sesion_usuario'):
             # Borra la sesión después de cifrar la confirmación de salida.
             repo.cerrar(paquete.id_sesion, sesion)
+            if response is not None:
+                response.delete_cookie(SESSION_COOKIE, path=COOKIE_PATH)
             Auditoria.registrar('sesion_cerrada', tipo=entidad.tipo, id_cliente=entidad.id_pub)
         # Registra la acción atendida y si tuvo éxito.
         Auditoria.registrar('operacion', tipo=entidad.tipo, id_cliente=entidad.id_pub,
@@ -140,11 +146,27 @@ class SesionesController:
         # Delega las acciones existentes y conserva sus permisos.
         # Lee la acción y los datos que ya superaron la validación.
         accion, datos = peticion.accion, peticion.datos
+        # Los nombres del ZIP delegan en las acciones que ya tiene el backend.
+        acciones_usuario = {'perfil_usuario': 'perfil', 'contrasena_usuario': 'cambiar_contrasena',
+                            'cambiar_foto_usuario': 'subir_foto', 'borrar_foto_usuario': 'eliminar_foto',
+                            'sesion_usuario': 'sesion_actual', 'cerrar_sesion_usuario': 'salir',
+                            'monitorear_dispositivos_usuario': 'consumo_info_disp'}
+        if accion in acciones_usuario:
+            if entidad.tipo != 'usuario':
+                return False, 'Operación no autorizada.'
+            accion = acciones_usuario[accion]
         # Delega las lecturas y sus permisos al controlador de telemetría.
         if accion == 'registrar_lectura':
             return True, RegistrosIoTController.registrar(datos, entidad)
         if accion == 'ultima_lectura':
             return True, RegistrosIoTController.ultima(datos, entidad, db)
+        if accion in ('historial_lecturas', 'resumen_lecturas', 'alertas_lecturas', 'consumo_lecturas'):
+            from .mediciones_controller import MedicionesController
+            metodos = {'historial_lecturas': MedicionesController.historial,
+                       'resumen_lecturas': MedicionesController.resumen,
+                       'alertas_lecturas': MedicionesController.alertas,
+                       'consumo_lecturas': MedicionesController.consumo}
+            return True, metodos[accion](datos, entidad, db)
         if accion == 'consumo_info_disp' and entidad.tipo in ('usuario', 'administrador'):
             from .consumo_disp_controller import ConsumoDispController
             return True, ConsumoDispController().consumir_desde_entidad(datos, entidad, db)
@@ -233,6 +255,8 @@ class SesionesController:
         if accion == 'estado_usuario':
             cambio = AdministradorActivoSolicitud.model_validate(datos)
             return True, UsuariosController().cambiar_estado(cambio.id_pub, cambio.activo, db, entidad)
+        if accion == 'actualizar_dispositivo':
+            return True, DispositivosController().actualizar(datos['id_pub'], datos, db, entidad)
         if accion == 'estado_dispositivo':
             cambio = AdministradorActivoSolicitud.model_validate(datos)
             return True, DispositivosController().cambiar_estado(cambio.id_pub, cambio.activo, db, entidad)

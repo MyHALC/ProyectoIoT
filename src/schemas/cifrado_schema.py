@@ -15,6 +15,9 @@ class PaqueteCifrado(BaseModel):
         return valor
 
 # PETICIÓN DE LOGIN CIFRADA
+# ============================
+# PETICIÓN DE LOGIN CIFRADA
+# ============================
 
 class PeticionLoginCifrada(PaqueteCifrado):
     id_cliente: int = Field(..., ge=1)

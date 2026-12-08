@@ -11,6 +11,11 @@ from routes.administradores_routes import router as administradores_routes
 from routes.dispositivos_routes import router as dispositivos_routes
 from routes.sesiones_routes import router as sesiones_routes
 
+from routes.instalacion_routes import  router as instalacion_routes
+
+from routes.aplicaciones_routes import router as aplicaciones_routes
+from routes.registro_routes import router as registro_routes
+
 
 
 app = FastAPI(
@@ -34,7 +39,7 @@ app.add_middleware(
     ],
     allow_credentials=True,
     allow_methods=[
-        "GET", "POST", "PUT", "DELETE", "OPTIONS"
+        "GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"
     ],
     allow_headers=[
         "Content-Type",
@@ -73,8 +78,35 @@ app.include_router(
     prefix="/api/sesiones",
     tags=["Sesiones Redis"]
 )
+
+app.include_router(
+    instalacion_routes,
+    prefix="/api/instalacion",
+    tags=["Instalación"]
+)
+
+app.include_router(
+    aplicaciones_routes,
+    prefix="/api/aplicaciones",
+    tags=["Aplicaciones"]
+)
+
+# Registro de entidades: POST /api/admin/registro/{usuario|administrador|dispositivo|aplicacion}
+app.include_router(
+    registro_routes,
+    prefix="/api/admin/registro",
+    tags=["Registro de entidades"]
+)
+
 @app.get("/")
 def inicio():
     return {
         "mensaje": "Servidor funcionando"
     }
+
+# Arranque con comprobación de instalación, límites de peticiones y protocolo común.
+from integracion import Servidor, LimiteSolicitudes
+servidor = Servidor(app)
+
+if __name__ == '__main__':
+    servidor.ejecutar()

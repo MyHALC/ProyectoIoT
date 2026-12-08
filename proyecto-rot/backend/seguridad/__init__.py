@@ -1,1 +1,0 @@
-"""Componentes del proyecto IoT."""

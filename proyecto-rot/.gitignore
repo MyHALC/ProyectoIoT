@@ -1,6 +1,0 @@
-backend/.env
-backend/logs/
-frontend/privado_iot2/
-privado_dispositivos_iot2/
-__pycache__/
-.venv/

@@ -64,3 +64,26 @@ def consultar_ultimo_registro(
 ):
 
     return obtener_ultimo_registro(datos)
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
+
+# Adaptadores: las rutas delegan en los controladores y métodos del ZIP.
+from fastapi import Request, Response
+from controllers.autenticacion_controller import AutenticacionController
+from controllers.sesiones_controller import SesionesController
+from schemas.cifrado_schema import PeticionLoginCifrada, PeticionLoginFrontend, PeticionCifrada, RespuestaCifrada
+from schemas.peticiones import SolicitudReto
+from db.mysql.connection import obtener_db
+
+@router.post('/', response_model=RespuestaCifrada)
+def integracion_registrar(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'registrar_lectura', id_cookie=request.cookies.get('iot_sid'))
+
+@router.post('/ultimo', response_model=RespuestaCifrada)
+def integracion_ultima(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'ultima_lectura', id_cookie=request.cookies.get('iot_sid'))
+
+
+from routes.integracion_routes import RutasIntegracion
+RutasIntegracion.conectar(router)

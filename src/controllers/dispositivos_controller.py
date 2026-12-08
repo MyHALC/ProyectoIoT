@@ -1,3 +1,6 @@
+from db.mysql.repositorio import RepositorioIdentidades
+from controllers.registro_controller import RegistroEntidades
+from seguridad.confianza import Confianza
 import os
 import secrets
 
@@ -66,21 +69,22 @@ class DispositivosController:
     def registrar_dispositivo(
         self,
         datos: DispositivoRegistroRequest,
-        db: Session
+        db: Session,
+        responsable=None
     ) -> DispositivoRegistroResponse:
 
-        # Habilitación solamente para
-        # pruebas locales.
-        habilitado = os.getenv(
-            "DISPOSITIVOS_DEMO_REGISTRO_HABILITADO",
-            "false"
-        ).strip().lower() == "true"
+        # Solo el administrador autenticado autoriza el alta.
+        habilitado = responsable is not None and responsable.tipo == 'administrador'
 
         if not habilitado:
             raise HTTPException(
                 status_code=403,
                 detail="Registro de dispositivos deshabilitado"
             )
+
+        Confianza.llave(responsable)
+        if datos.id_pub_administrador != responsable.id_pub:
+            raise HTTPException(403, detail='El administrador responsable no corresponde a la sesión.')
 
         # Buscar administrador mediante ID público
         administrador = db.scalar(
@@ -102,7 +106,7 @@ class DispositivosController:
                 detail="El administrador está inactivo"
             )
 
-        # IDs provisionales para la demostración
+        # Identificadores del dispositivo real
         for _ in range(5):
 
             id_priv = self.generar_id()
@@ -146,13 +150,15 @@ class DispositivosController:
 
                 # Guardar las cuatro tablas
                 # en una sola transacción.
-                db.commit()
+                db.flush()
+                entidad = RepositorioIdentidades(db).componer('dispositivo', dispositivo)
+                Confianza(db).establecer(entidad, responsable)
 
                 return DispositivoRegistroResponse(
                     id_pub=id_pub,
                     nombre=datos.nombre,
                     tipo_disp=datos.tipo_disp,
-                    activo=False,
+                    activo=True,
                     id_pub_administrador=datos.id_pub_administrador
                 )
 
@@ -296,6 +302,29 @@ class DispositivosController:
             DispositivoResponse(**dict(fila))
             for fila in filas
         ]
+
+
+    def registrar(self, datos, db, responsable):
+        # Alta con la RoT (emisión de ids, llave sellada con el administrador que lo registra).
+        resultado = RegistroEntidades.dispositivo(datos, db, responsable)
+        return {**resultado, 'id_pub_administrador': responsable.id_pub}
+
+    def consultar_por_id(self, datos, db, responsable):
+        consulta = DispositivoConsultaID.model_validate(datos)
+        entidad = RepositorioIdentidades(db).por_id('dispositivo', consulta.id_pub)
+        if entidad is None or (not responsable.fila.es_master and db.get(
+                DispositivoRegistrado, (responsable.id_priv, entidad.id_priv)) is None):
+            raise HTTPException(404, detail='Dispositivo no encontrado.')
+        return self.obtener_dispositivo_por_id(consulta, db)
+
+    def consultar_por_administrador(self, datos, db, responsable):
+        consulta = DispositivoConsultaAdministrador.model_validate(datos)
+        if consulta.id_pub_administrador != responsable.id_pub and not responsable.fila.es_master:
+            raise HTTPException(403, detail='Solo puedes consultar tus dispositivos.')
+        return self.obtener_dispositivos_administrador(consulta, db)
+
+    def listar(self, db):
+        return [e.publica() for e in RepositorioIdentidades(db).listar('dispositivo')]
 
 
 dispositivos_controller = DispositivosController()

@@ -1,3 +1,5 @@
+from db.mysql.repositorio import RepositorioIdentidades
+from controllers.registro_controller import RegistroEntidades
 import os
 import secrets
 
@@ -210,6 +212,7 @@ class UsuariosController:
     # ============================
     # LOGIN DE USUARIO
     # ============================
+
     def validar_usuario(
             self,
             datos: LoginRequest,
@@ -221,14 +224,15 @@ class UsuariosController:
             .add_columns(
                 Contrasena.contrasena.label(
                     "hash_guardado"
-                )
+                ),
+                Contrasena.contra_cambiada
             )
             .join(
                 Contrasena,
                 Contrasena.id_priv_usuario == Usuario.id_priv
             )
             .where(
-                Correo.correo == datos.correo
+                Correo.correo == datos.correo if datos.correo is not None else Usuario.usuario == datos.usuario
             )
         )
 
@@ -258,31 +262,26 @@ class UsuariosController:
         ):
             raise error_login
 
-        usuario = UsuarioResponse(
+        # ============================
+        # RESPUESTA DEL LOGIN
+        # ============================
+
+        resultado = LoginRespuesta(
             id_pub=fila["id_pub"],
             usuario=fila["usuario"],
             nombre=fila["nombre"],
             apellido=fila["apellido"],
             correo=fila["correo"],
-            activo=bool(fila["activo"]),
-            fecha_registro=fila["fecha_registro"]
-        )
-
-        resultado = LoginRespuesta(
-            mensaje="Inicio de sesión correcto",
-            CorreoElectronico=usuario.correo,
-            usuario=usuario
+            contra_cambiada=fila["contra_cambiada"]
         )
 
         # ============================
-        # CREAR SESIÓN EN REDIS
+        # CREAR SESIÓN REDIS
         # ============================
 
         try:
-            session_id = crear_sesion(
-                tipo_cuenta="usuario",
-                id_pub=usuario.id_pub
-            )
+            from controllers.identidad_controller import IdentidadesController
+            session_id = IdentidadesController.crear_sesion('usuario', resultado.id_pub, db)
 
         except RedisError as error:
             raise HTTPException(
@@ -344,6 +343,16 @@ class UsuariosController:
             )
 
         return UsuarioResponse(**dict(fila))
+
+
+    def registrar(self, datos, db, responsable=None):
+        # Alta con la RoT: solo la hace un administrador con sesión; los ids los emite el servidor y la
+        # contraseña provisional se entrega por el módulo de correo.
+        return RegistroEntidades.persona('usuario', datos, db, responsable)
+
+    @staticmethod
+    def listar(db):
+        return [e.publica() for e in RepositorioIdentidades(db).listar('usuario')]
 
 
 usuarios_controller = UsuariosController()

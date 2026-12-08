@@ -121,6 +121,10 @@ class AdministradorActivoResponse(BaseModel):
     id_pub: int
     activo: bool
 
+
+class AdministradorActivoSolicitud(AdministradorActivoActualizar):
+    id_pub: int = Field(ge=1, le=4294967295)
+
 # ============================
 # ACTUALIZAR PERFIL
 # ============================

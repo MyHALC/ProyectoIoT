@@ -27,8 +27,9 @@ class PeticionLoginCifrada(PaqueteCifrado):
 # PETICIÓN GENÉRICA CIFRADA
 # ============================
 
-class PeticionCifrada(PaqueteCifrado):                  # Body genérico: solo {pl_c, iv}
-    pass                                                # El id de sesión viaja en la cookie iot_sid, no en el body
+class PeticionCifrada(PaqueteCifrado):
+
+    id_sesion: str = Field(..., min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$")
 
 # ============================
 # RESPUESTA CIFRADA

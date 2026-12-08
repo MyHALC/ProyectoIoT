@@ -25,11 +25,15 @@ def _clave(session_id: str) -> str:
 
 def crear_sesion(
     tipo_cuenta: str,
-    id_pub: int
+    id_pub: int,
+    llave_sesion: str | None = None,
+    ttl: int = SESSION_TTL,
 ) -> str:
 
-    if tipo_cuenta not in ("usuario", "administrador"):
+    if tipo_cuenta not in ("usuario", "administrador", "dispositivo", "aplicacion"):
         raise ValueError("Tipo de cuenta no válido")
+    if ttl <= 0:
+        raise ValueError("La duración de la sesión debe ser positiva")
 
     if id_pub <= 0:
         raise ValueError("Identificador no válido")
@@ -37,17 +41,20 @@ def crear_sesion(
     session_id = secrets.token_urlsafe(32)
     clave = _clave(session_id)
 
+    datos = {"tipo_cuenta": tipo_cuenta, "id_pub": str(id_pub)}
+    if llave_sesion is not None:
+        if not isinstance(llave_sesion, str) or not llave_sesion:
+            raise ValueError("La llave de sesion debe ser texto no vacio")
+        datos["llave_sesion"] = llave_sesion
+
     with redis_client.pipeline(transaction=True) as pipe:
 
         pipe.hset(
             clave,
-            mapping={
-                "tipo_cuenta": tipo_cuenta,
-                "id_pub": str(id_pub)
-            }
+            mapping=datos
         )
 
-        pipe.expire(clave, SESSION_TTL)
+        pipe.expire(clave, ttl)
 
         pipe.execute()
 
@@ -73,7 +80,7 @@ def obtener_sesion(session_id: str) -> dict | None:
     except (KeyError, TypeError, ValueError):
         return None
 
-    if tipo_cuenta not in ("usuario", "administrador"):
+    if tipo_cuenta not in ("usuario", "administrador", "dispositivo", "aplicacion"):
         return None
 
     if id_pub <= 0:

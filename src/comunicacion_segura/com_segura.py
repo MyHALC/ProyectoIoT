@@ -15,7 +15,8 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from cryptography.exceptions import InvalidTag
 from db.mysql.models import Usuario, Administrador
-from middleware.cifrado import cifrar_login, descifrar_login, cifrar_generico, descifrar_generico
+from seguridad.cifrado import (cifrar_login, descifrar_login,
+    cifrar_con_sesion as cifrar_generico, descifrar_con_sesion as descifrar_generico)
 from schemas.cifrado_schema import PaqueteCifrado
 from schemas.com_segura_schema import MensajeJson
 
@@ -38,7 +39,7 @@ def preparar_datos(datos):                                              # Valida
         mensaje = MensajeJson(contenido=datos)                          # Nuestro schema: debe ser un objeto JSON {}
     except ValidationError:
         raise ValueError("Los datos no son un objeto JSON {} válido")
-    pl = json.dumps(mensaje.contenido).encode("utf-8")                  # Diccionario -> texto JSON -> bytes
+    pl = json.dumps(mensaje.contenido, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")                  # Diccionario -> texto JSON -> bytes
     iv = os.urandom(12)                                                 # IV nuevo en cada cifrado
     return pl, iv
 
@@ -74,12 +75,14 @@ def leer_datos(pl):                                                     # Convie
 def enviar_info_login(datos, db, tipo_cuenta):                          # Cifra los datos del login con la Sub de la cuenta
     pl, iv = preparar_datos(datos)
     usuario = datos.get("usuario")                                      # El usuario viene en los datos del login
-    if usuario is None:
-        raise ValueError("El login debe incluir 'usuario'")
-    id_cliente = obtener_id_cliente(db, usuario, tipo_cuenta)           # Consulta a la BD: usuario -> id_pub
+    id_cliente = datos.get("id_cliente")
+    if id_cliente is None:
+        if usuario is None:
+            raise ValueError("El login debe incluir 'usuario' o 'id_cliente'")
+        id_cliente = obtener_id_cliente(db, usuario, tipo_cuenta)
     if id_cliente is None:
         raise ValueError("Usuario no encontrado")
-    pl_c = cifrar_login(db, id_cliente, tipo_cuenta, pl, iv)            # Middleware: cifra con la Sub
+    pl_c = cifrar_login(db, id_cliente, pl, iv, tipo_cuenta)            # Middleware: cifra con la Sub
     body = armar_body(pl_c, iv)
     body["id_cliente"] = id_cliente                                     # El backend necesita el id para buscar la Sub
     return body
@@ -87,7 +90,7 @@ def enviar_info_login(datos, db, tipo_cuenta):                          # Cifra 
 def consumir_info_login(respuesta, id_cliente, db, tipo_cuenta):        # Descifra la respuesta del login con la Sub
     paquete = abrir_respuesta(respuesta)
     try:
-        pl = descifrar_login(db, id_cliente, tipo_cuenta, paquete.pl_c, paquete.iv)  # Middleware: descifra con la Sub
+        pl = descifrar_login(db, id_cliente, paquete.pl_c, paquete.iv, tipo_cuenta)  # Middleware: descifra con la Sub
     except InvalidTag:
         raise ValueError("El mensaje fue alterado o la llave no corresponde")
     return leer_datos(pl)

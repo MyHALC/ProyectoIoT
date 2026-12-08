@@ -7,9 +7,7 @@ from pydantic import (
 )
 
 
-# ============================
 # REGISTRAR DISPOSITIVO
-# ============================
 
 class DispositivoRegistroRequest(BaseModel):
 
@@ -47,9 +45,7 @@ class DispositivoRegistroRequest(BaseModel):
         return valor
 
 
-# ============================
 # CONSULTAR POR ID PÚBLICO
-# ============================
 
 class DispositivoConsultaID(BaseModel):
 
@@ -59,10 +55,7 @@ class DispositivoConsultaID(BaseModel):
         le=4294967295
     )
 
-
-# ============================
 # CONSULTAR POR ADMINISTRADOR
-# ============================
 
 class DispositivoConsultaAdministrador(BaseModel):
 
@@ -73,9 +66,7 @@ class DispositivoConsultaAdministrador(BaseModel):
     )
 
 
-# ============================
 # LISTADO
-# ============================
 
 class DispositivoListado(BaseModel):
 
@@ -86,9 +77,7 @@ class DispositivoListado(BaseModel):
     )
 
 
-# ============================
 # RESPUESTA DE DISPOSITIVO
-# ============================
 
 class DispositivoResponse(BaseModel):
 
@@ -97,10 +86,7 @@ class DispositivoResponse(BaseModel):
     tipo_disp: str
     activo: bool
 
-
-# ============================
 # RESPUESTA DE REGISTRO
-# ============================
 
 class DispositivoRegistroResponse(DispositivoResponse):
 

@@ -97,3 +97,23 @@ def monitorear_dispositivos(datos: PeticionCifrada, request: Request, db: Sessio
     return sesiones_controller.procesar_peticion(
         datos, db, 'monitorear_dispositivos_usuario', id_cookie=request.cookies.get(SESSION_COOKIE)
     )
+
+
+# Gestión de usuarios por un administrador (rutas propias para las acciones cifradas que ya
+# existían por /api/comunicacion/). Mismo paquete cifrado; el backend exige que la acción
+# cifrada sea la de cada ruta y, en /{id_pub}/activo, que datos.id_pub coincida con la ruta.
+# Los permisos los siguen aplicando las acciones (solo administradores).
+@router.post('/listar_usuarios', response_model=RespuestaCifrada)
+def listar_usuarios(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'usuarios')
+
+
+@router.post('/alta/', response_model=RespuestaCifrada)
+def alta_usuario(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    # Alta hecha por un administrador autenticado (a diferencia de /registro/, que no usa sesión).
+    return SesionesController().procesar_peticion(datos, db, 'registrar_usuario')
+
+
+@router.patch('/{id_pub}/activo', response_model=RespuestaCifrada)
+def estado_usuario(id_pub: int, datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'estado_usuario', id_requerido=id_pub)

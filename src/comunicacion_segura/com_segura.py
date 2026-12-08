@@ -1,13 +1,6 @@
+#Módulo de comunicación segura: puente entre el frontend y la API.
+#Caso login (sin sesión): enviar_info_login / consumir_info_login.
 
-'''
-Módulo de comunicación segura: puente entre el frontend y la API.
-- Caso login (sin sesión): enviar_info_login / consumir_info_login.
-  El usuario viene en los datos; se consulta su id_pub en la BD según tipo_cuenta.
-- Caso genérico (con sesión): enviar_info_generico / consumir_info_generico.
-  El id_sesion viaja en la cookie iot_sid; el body solo lleva {pl_c, iv}.
-- En peticiones GET no hay body: solo se descifra la respuesta.
-- El AAD (id_pub) lo agrega el middleware.
-'''
 import json
 import os
 import base64
@@ -20,9 +13,6 @@ from seguridad.cifrado import (cifrar_login, descifrar_login,
 from schemas.cifrado_schema import PaqueteCifrado
 from schemas.com_segura_schema import MensajeJson
 
-'''
-````````````````````Funciones micelaneas````````````````````
-'''
 
 def obtener_id_cliente(db, usuario, tipo_cuenta):                       # Busca la cuenta por su nombre y devuelve su id_pub
     if tipo_cuenta == "usuario":
@@ -69,9 +59,8 @@ def leer_datos(pl):                                                     # Convie
         raise ValueError("Lo descifrado no es un objeto JSON {}")
     return datos
 
-'''
-````````````````````Caso login````````````````````
-'''
+#Caso login
+
 def enviar_info_login(datos, db, tipo_cuenta):                          # Cifra los datos del login con la Sub de la cuenta
     pl, iv = preparar_datos(datos)
     usuario = datos.get("usuario")                                      # El usuario viene en los datos del login
@@ -95,9 +84,8 @@ def consumir_info_login(respuesta, id_cliente, db, tipo_cuenta):        # Descif
         raise ValueError("El mensaje fue alterado o la llave no corresponde")
     return leer_datos(pl)
 
-'''
-````````````````````Caso genérico````````````````````
-'''
+#Caso genérico
+
 def enviar_info_generico(datos, id_sesion):                             # Cifra los datos con la llave de sesión
     pl, iv = preparar_datos(datos)
     pl_c = cifrar_generico(id_sesion, pl, iv)                           # Middleware: cifra con la llave de sesión

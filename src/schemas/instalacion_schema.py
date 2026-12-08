@@ -6,9 +6,7 @@ from pydantic import (
 )
 
 
-# ============================
 # ACTUALIZAR INSTALACIÓN
-# ============================
 
 class InstalacionActualizar(BaseModel):
 
@@ -19,9 +17,7 @@ class InstalacionActualizar(BaseModel):
     )
 
 
-# ============================
 # RESPUESTA INSTALACIÓN
-# ============================
 
 class InstalacionResponse(BaseModel):
 

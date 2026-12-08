@@ -1,4 +1,7 @@
-"""Envío de credenciales por correo desde el backend general (Gmail, SMTP con SSL).
+#Envío de credenciales por correo desde el backend general (Gmail, SMTP con SSL).
+#Las credenciales se leen del .env de la raíz: CORREO_REMITENTE y CORREO_CLAVE_APP
+#(clave de aplicación de 16 caracteres de Google). Opcionales: CORREO_SMTP_HOST y
+#CORREO_SMTP_PUERTO. Si no están configuradas no se envía nada y la cuenta se crea igual.
 
 Las credenciales se leen del .env de la raíz: CORREO_REMITENTE y CORREO_CLAVE_APP
 (clave de aplicación de 16 caracteres de Google). Opcionales: CORREO_SMTP_HOST y

@@ -1,9 +1,12 @@
-from schemas.dispositivo_schema import DispositivoActualizar
+from schemas.dispositivo_schema import DispositivoActualizar, DispositivoConsultaPaginada, DispositivoResponse
 from fastapi import HTTPException
 from db.mysql.repositorio import RepositorioIdentidades
 from seguridad.confianza import Confianza
 from sqlalchemy import select
-from db.mysql.models import DispositivoRegistrado
+from db.mongodb import registros as registros_mongo
+from schemas.registro_iot_schema import RegistroIoTConsulta
+from .registros_iot_controller import RegistrosIoTController
+from db.mysql.models import Dispositivo, DispositivoInfo, DispositivoRegistrado
 from schemas.dispositivo_schema import DispositivoConsultaID, DispositivoConsultaAdministrador
 
 
@@ -66,3 +69,49 @@ class DispositivosController:
             setattr(entidad.info, campo, valor)
         db.commit()
         return entidad.publica()
+
+
+    @staticmethod
+    def consultar(datos, db, responsable):
+        # Reutiliza las tablas existentes: esta operación solo consulta datos.
+        if responsable.tipo != 'administrador':
+            raise HTTPException(403, detail='Se requiere un administrador autorizado.')
+        pagina = DispositivoConsultaPaginada.model_validate(datos)
+        admin = None if responsable.fila.es_master else responsable
+        if pagina.id_pub_administrador is not None:
+            if not responsable.fila.es_master and pagina.id_pub_administrador != responsable.id_pub:
+                raise HTTPException(403, detail='Solo puedes consultar tus dispositivos.')
+            admin = RepositorioIdentidades(db).por_id('administrador', pagina.id_pub_administrador)
+            if admin is None:
+                raise HTTPException(404, detail='Administrador no encontrado.')
+
+        consulta = select(Dispositivo.id_priv, Dispositivo.id_pub, DispositivoInfo.nombre,
+                          DispositivoInfo.tipo_disp, Dispositivo.activo).join(
+                              DispositivoInfo, DispositivoInfo.id_priv == Dispositivo.id_priv)
+        if admin is not None:
+            registrados = select(DispositivoRegistrado.id_priv_dispositivo).where(
+                DispositivoRegistrado.id_priv_admin == admin.id_priv)
+            consulta = consulta.where(Dispositivo.id_priv.in_(registrados))
+        if pagina.id_pub is not None:
+            consulta = consulta.where(Dispositivo.id_pub == pagina.id_pub)
+
+        # Orden fijo y una fila adicional para saber si existe otra página.
+        filas = db.execute(consulta.order_by(Dispositivo.id_pub).offset(
+            pagina.cantidad_a_omitir).limit(pagina.limite + 1)).all()
+        dispositivos = []
+        for fila in filas[:pagina.limite]:
+            dispositivo = DispositivoResponse.model_validate(fila._mapping).model_dump()
+            if pagina.incluir_ultima_lectura:
+                # La lectura siempre proviene de MongoDB; aquí no se inventan valores.
+                try:
+                    lectura = registros_mongo.obtener_ultimo_registro(
+                        RegistroIoTConsulta(id_priv_dispositivo=fila.id_priv))
+                    dispositivo['ultima_lectura'] = RegistrosIoTController.respuesta(lectura, fila.id_pub)
+                except HTTPException as error:
+                    if error.status_code != 404:
+                        raise
+                    dispositivo['ultima_lectura'] = None
+            dispositivos.append(dispositivo)
+        return {'datos': dispositivos, 'limite': pagina.limite,
+                'cantidad_a_omitir': pagina.cantidad_a_omitir,
+                'hay_mas': len(filas) > pagina.limite}

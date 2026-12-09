@@ -235,6 +235,8 @@ class SesionesController:
             if encontrada is None:
                 raise HTTPException(404, detail='Cuenta no encontrada.')
             return True, encontrada.publica()
+        if accion == 'consultar_dispositivos':
+            return True, DispositivosController.consultar(datos, db, entidad)
         if accion == 'dispositivo_por_id':
             return True, DispositivosController().consultar_por_id(datos, db, entidad)
         if accion == 'dispositivos_por_admin':

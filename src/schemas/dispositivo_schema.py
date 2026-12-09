@@ -117,3 +117,14 @@ class DispositivoActualizar(BaseModel):
         if self.nombre is None and self.tipo_disp is None:
             raise ValueError('Indica el nombre o el tipo del dispositivo.')
         return self
+
+
+class DispositivoConsultaPaginada(BaseModel):
+    # Los filtros son opcionales; todas las páginas usan el mismo endpoint.
+    model_config = ConfigDict(extra='forbid')
+    id_pub: int | None = Field(default=None, ge=1, le=4294967295)
+    id_pub_administrador: int | None = Field(default=None, ge=1, le=4294967295)
+    limite: int = Field(default=50, ge=1, le=100)
+    cantidad_a_omitir: int = Field(default=0, ge=0,
+                                  description="Cantidad de dispositivos que se omiten antes de esta página.")
+    incluir_ultima_lectura: bool = False

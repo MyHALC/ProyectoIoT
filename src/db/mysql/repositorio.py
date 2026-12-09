@@ -39,6 +39,7 @@ class Identidad:
         if self.tipo == 'aplicacion':
             return {**datos, 'tipo_app': self.info.tipo_app, 'origen_cors': self.info.origen_cors}
         datos['contra_cambiada'] = self.seguridad.contra_cambiada
+        datos['foto_perfil'] = self.fila.foto_perfil
         if self.tipo == 'administrador':
             datos['es_master'] = bool(self.fila.es_master)
         return {**datos, 'usuario': self.fila.usuario, 'apellido': self.info.apellido, 'correo': self.correo,
@@ -113,7 +114,7 @@ class RepositorioIdentidades:
             raise ValueError('El usuario ya está registrado.')
         usuario = datos.usuario or self.usuario_automatico(tipo, correo)
         privado, publico = self.ids(tabla)
-        fila = tabla(id_priv=privado, id_pub=publico, usuario=usuario, activo=0)
+        fila = tabla(id_priv=privado, id_pub=publico, usuario=usuario, activo=0,  foto_perfil=None)
         self.db.add(fila)
         self.db.flush()
         propietario = {'id_priv_usuario': privado, 'id_priv_admin': None} if tipo == 'usuario' else {'id_priv_admin': privado, 'id_priv_usuario': None}

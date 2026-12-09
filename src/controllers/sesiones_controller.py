@@ -26,6 +26,7 @@ from .dispositivos_controller import DispositivosController
 from .registros_iot_controller import RegistrosIoTController
 from .usuarios_controller import UsuariosController
 from servicios.fotos import Fotos
+from controllers.fotos_controller import FotosController
 
 
 class SesionesController:
@@ -155,6 +156,19 @@ class SesionesController:
             if entidad.tipo != 'usuario':
                 return False, 'Operación no autorizada.'
             accion = acciones_usuario[accion]
+
+        # Acciones de fotografías exclusivas de administradores.
+        acciones_administrador = {
+            'cambiar_foto_administrador': 'subir_foto',
+            'borrar_foto_administrador': 'eliminar_foto'
+        }
+
+        if accion in acciones_administrador:
+
+            if entidad.tipo != 'administrador':
+                return False, 'Operación no autorizada.'
+
+            accion = acciones_administrador[accion]
         # Delega las lecturas y sus permisos al controlador de telemetría.
         if accion == 'registrar_lectura':
             return True, RegistrosIoTController.registrar(datos, entidad)
@@ -195,15 +209,18 @@ class SesionesController:
                 return True, personas.cambiar_contrasena(cambio.contrasena_nueva, db, entidad,
                     provisional=accion == 'contrasena_inicial', contrasena_actual=getattr(cambio, 'contrasena_actual', None))
             if accion == 'obtener_foto':
-                return True, Fotos.leer(entidad)
+                return True, FotosController.consultar(entidad)
             if accion == 'eliminar_foto':
-                Fotos.eliminar(entidad)
-                return True, {'foto': None}
+                return True, FotosController.eliminar(entidad, db)
             if accion == 'subir_foto':
-                if self.archivo is None or datos.get('sha256') != hashlib.sha256(self.archivo).hexdigest():
+                if (
+                    self.archivo is None
+                    or datos.get('sha256') != hashlib.sha256(self.archivo).hexdigest()
+                ):
                     return False, 'La imagen no corresponde a la petición firmada.'
                 try:
-                    return True, {'foto': Fotos.guardar(entidad, self.archivo)}
+                    resultado = FotosController.guardar(entidad, self.archivo, db)
+                    return True, resultado
                 except ValueError as error:
                     return False, str(error)
         # Las acciones restantes requieren una identidad de administrador.

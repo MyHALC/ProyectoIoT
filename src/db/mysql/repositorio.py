@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import secrets
+import base64
 from sqlalchemy import and_, or_, select
 from .models import (Usuario, UsuarioNombre, Administrador, AdministradorNombre, Correo,
                      Contrasena, Dispositivo, DispositivoInfo, DispositivoSeguridad,

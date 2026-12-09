@@ -2,3 +2,40 @@
 {"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 422, "fecha": "2026-12-09T01:02:00.452358+00:00", "evento": "endpoint"}
 {"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 422, "fecha": "2026-12-09T01:13:18.081082+00:00", "evento": "endpoint"}
 {"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 422, "fecha": "2026-12-09T01:13:23.542616+00:00", "evento": "endpoint"}
+{"tipo": "administrador", "id_cliente": 946694845, "responsable": null, "fecha": "2026-12-10T02:49:11.773450+00:00", "evento": "confianza_establecida"}
+{"tipo": "aplicacion", "id_cliente": 1840980005, "responsable": 946694845, "fecha": "2026-12-10T03:00:23.987622+00:00", "evento": "confianza_establecida"}
+{"tipo": "aplicacion", "id_cliente": 1840980005, "responsable": 946694845, "fecha": "2026-12-10T03:00:24.005622+00:00", "evento": "entidad_registrada"}
+{"metodo": "GET", "ruta": "/api/autenticacion/configuracion/", "estado": 200, "fecha": "2026-12-10T03:00:37.403258+00:00", "evento": "endpoint"}
+{"metodo": "GET", "ruta": "/api/autenticacion/configuracion/", "estado": 200, "fecha": "2026-12-10T03:00:43.225747+00:00", "evento": "endpoint"}
+{"metodo": "POST", "ruta": "/api/aplicaciones/reto/", "estado": 200, "fecha": "2026-12-10T03:00:43.246748+00:00", "evento": "endpoint"}
+{"metodo": "reto", "tipo": "aplicacion", "id_cliente": 1840980005, "fecha": "2026-12-10T03:00:43.349312+00:00", "evento": "sesion_creada"}
+{"metodo": "POST", "ruta": "/api/aplicaciones/login/", "estado": 200, "fecha": "2026-12-10T03:00:43.352312+00:00", "evento": "endpoint"}
+{"metodo": "GET", "ruta": "/api/autenticacion/configuracion/", "estado": 200, "fecha": "2026-12-10T03:00:43.357313+00:00", "evento": "endpoint"}
+{"metodo": "POST", "ruta": "/api/aplicaciones/reto/", "estado": 200, "fecha": "2026-12-10T03:00:43.385313+00:00", "evento": "endpoint"}
+{"metodo": "reto", "tipo": "aplicacion", "id_cliente": 1840980005, "fecha": "2026-12-10T03:00:43.424312+00:00", "evento": "sesion_creada"}
+{"metodo": "POST", "ruta": "/api/aplicaciones/login/", "estado": 200, "fecha": "2026-12-10T03:00:43.427855+00:00", "evento": "endpoint"}
+{"metodo": "GET", "ruta": "/api/autenticacion/configuracion/", "estado": 200, "fecha": "2026-12-10T03:00:43.457854+00:00", "evento": "endpoint"}
+{"metodo": "POST", "ruta": "/api/aplicaciones/reto/", "estado": 200, "fecha": "2026-12-10T03:00:43.479854+00:00", "evento": "endpoint"}
+{"metodo": "reto", "tipo": "aplicacion", "id_cliente": 1840980005, "fecha": "2026-12-10T03:00:43.518856+00:00", "evento": "sesion_creada"}
+{"metodo": "POST", "ruta": "/api/aplicaciones/login/", "estado": 200, "fecha": "2026-12-10T03:00:43.522855+00:00", "evento": "endpoint"}
+{"metodo": "GET", "ruta": "/api/autenticacion/configuracion/", "estado": 200, "fecha": "2026-12-10T03:01:32.768980+00:00", "evento": "endpoint"}
+{"metodo": "POST", "ruta": "/api/aplicaciones/reto/", "estado": 200, "fecha": "2026-12-10T03:01:32.784978+00:00", "evento": "endpoint"}
+{"metodo": "reto", "tipo": "aplicacion", "id_cliente": 1840980005, "fecha": "2026-12-10T03:01:32.827567+00:00", "evento": "sesion_creada"}
+{"metodo": "POST", "ruta": "/api/aplicaciones/login/", "estado": 200, "fecha": "2026-12-10T03:01:32.831566+00:00", "evento": "endpoint"}
+{"metodo": "GET", "ruta": "/api/autenticacion/configuracion/", "estado": 200, "fecha": "2026-12-10T03:01:52.144318+00:00", "evento": "endpoint"}
+{"metodo": "POST", "ruta": "/api/administradores/reto/", "estado": 200, "fecha": "2026-12-10T03:01:52.175315+00:00", "evento": "endpoint"}
+{"metodo": "reto", "tipo": "administrador", "id_cliente": 946694845, "fecha": "2026-12-10T03:01:52.235872+00:00", "evento": "sesion_creada"}
+{"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 200, "fecha": "2026-12-10T03:01:52.239870+00:00", "evento": "endpoint"}
+{"tipo": "administrador", "id_cliente": 946694845, "accion": "perfil_administrador", "ok": true, "fecha": "2026-12-10T03:01:52.261725+00:00", "evento": "operacion"}
+{"metodo": "POST", "ruta": "/api/comunicacion/", "estado": 200, "fecha": "2026-12-10T03:01:52.264724+00:00", "evento": "endpoint"}
+{"tipo": "administrador", "id_cliente": 946694845, "accion": "contrasena_inicial", "ok": true, "fecha": "2026-12-10T03:02:15.465199+00:00", "evento": "operacion"}
+{"metodo": "POST", "ruta": "/api/comunicacion/", "estado": 200, "fecha": "2026-12-10T03:02:15.468198+00:00", "evento": "endpoint"}
+{"tipo": "administrador", "id_cliente": 946694845, "fecha": "2026-12-10T03:02:15.484199+00:00", "evento": "sesion_cerrada"}
+{"tipo": "administrador", "id_cliente": 946694845, "accion": "salir", "ok": true, "fecha": "2026-12-10T03:02:15.487198+00:00", "evento": "operacion"}
+{"metodo": "POST", "ruta": "/api/comunicacion/", "estado": 200, "fecha": "2026-12-10T03:02:15.490199+00:00", "evento": "endpoint"}
+{"metodo": "GET", "ruta": "/api/autenticacion/configuracion/", "estado": 200, "fecha": "2026-12-10T03:02:24.135405+00:00", "evento": "endpoint"}
+{"metodo": "POST", "ruta": "/api/administradores/reto/", "estado": 200, "fecha": "2026-12-10T03:02:24.166403+00:00", "evento": "endpoint"}
+{"metodo": "reto", "tipo": "administrador", "id_cliente": 946694845, "fecha": "2026-12-10T03:02:24.226941+00:00", "evento": "sesion_creada"}
+{"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 200, "fecha": "2026-12-10T03:02:24.229940+00:00", "evento": "endpoint"}
+{"tipo": "administrador", "id_cliente": 946694845, "accion": "perfil_administrador", "ok": true, "fecha": "2026-12-10T03:02:24.264940+00:00", "evento": "operacion"}
+{"metodo": "POST", "ruta": "/api/comunicacion/", "estado": 200, "fecha": "2026-12-10T03:02:24.266941+00:00", "evento": "endpoint"}

@@ -1,66 +1,49 @@
-from typing import Annotated
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
-from fastapi import APIRouter, Query
-
-from controllers.registros_iot_controller import (
-    verificar_conexion_mongo,
-    registrar_datos_iot,
-    obtener_ultimo_registro
-)
-
-from schemas.registro_iot_schema import (
-    RegistroIoTEntrada,
-    RegistroIoTConsulta,
-    RegistroIoTResponse,
-    MongoConexionResponse
-)
+from controllers.registros_iot_controller import RegistrosIoTController
+from controllers.sesiones_controller import SesionesController
+from db.sql import obtener_db
+from schemas.cifrado_schema import PeticionCifrada, RespuestaCifrada
 
 
 router = APIRouter()
+controller = SesionesController()
 
 
-# ===============================
-# VERIFICAR CONEXIÓN
-# ===============================
-
-@router.get(
-    "/conexion",
-    response_model=MongoConexionResponse
-)
-def consultar_conexion():
-
-    return verificar_conexion_mongo()
+@router.get('/conexion')
+def conexion():
+    return RegistrosIoTController.conexion()
 
 
-# ===============================
-# REGISTRAR DATOS
-# ===============================
-
-@router.post(
-    "/",
-    response_model=RegistroIoTResponse,
-    status_code=201
-)
-def crear_registro(
-    datos: RegistroIoTEntrada
-):
-
-    return registrar_datos_iot(datos)
+@router.post('/', response_model=RespuestaCifrada, status_code=201)
+def registrar(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    # Exige una sesión válida y una petición cifrada para registrar la lectura.
+    return controller.procesar_peticion(datos, db, 'registrar_lectura')
 
 
-# ===============================
-# CONSULTAR ÚLTIMO REGISTRO
-# ===============================
+@router.post('/ultimo', response_model=RespuestaCifrada)
+def ultima(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    # Reconstruye la petición de sesión antes de consultar la lectura.
+    return controller.procesar_peticion(datos, db, 'ultima_lectura')
 
-@router.get(
-    "/ultimo",
-    response_model=RegistroIoTResponse
-)
-def consultar_ultimo_registro(
-    datos: Annotated[
-        RegistroIoTConsulta,
-        Query()
-    ]
-):
 
-    return obtener_ultimo_registro(datos)
+# Estas consultas viajan cifradas, igual que registrar y consultar la última lectura.
+@router.post('/historial', response_model=RespuestaCifrada)
+def historial(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return controller.procesar_peticion(datos, db, 'historial_lecturas')
+
+
+@router.post('/resumen', response_model=RespuestaCifrada)
+def resumen(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return controller.procesar_peticion(datos, db, 'resumen_lecturas')
+
+
+@router.post('/alertas', response_model=RespuestaCifrada)
+def alertas(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return controller.procesar_peticion(datos, db, 'alertas_lecturas')
+
+
+@router.post('/consumo', response_model=RespuestaCifrada)
+def consumo(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return controller.procesar_peticion(datos, db, 'consumo_lecturas')

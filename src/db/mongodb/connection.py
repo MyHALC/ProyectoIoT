@@ -9,10 +9,9 @@ from mongoengine.connection import (
 )
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-ENV_FILE = PROJECT_ROOT / ".env"
+BASE_DIR = Path(__file__).resolve().parents[2]
 
-load_dotenv(ENV_FILE)
+load_dotenv(BASE_DIR / ".env")
 
 MONGO_ALIAS = "iot"
 MONGO_COLECCION = "registros_iot"

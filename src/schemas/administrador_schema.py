@@ -99,9 +99,7 @@ class AdministradorLoginResponse(BaseModel):
         contra_cambiada: int
         es_master: bool
 
-# ============================
 # ACTUALIZAR ESTADO ACTIVO
-# ============================
 
 class AdministradorActivoActualizar(BaseModel):
 
@@ -111,19 +109,18 @@ class AdministradorActivoActualizar(BaseModel):
         extra="forbid"
     )
 
-
-# ============================
 # RESPUESTA ESTADO ACTIVO
-# ============================
 
 class AdministradorActivoResponse(BaseModel):
 
     id_pub: int
     activo: bool
 
-# ============================
+
+class AdministradorActivoSolicitud(AdministradorActivoActualizar):
+    id_pub: int = Field(ge=1, le=4294967295)
+
 # ACTUALIZAR PERFIL
-# ============================
 
 class AdministradorPerfilActualizar(AdministradorCorreoBase):
 
@@ -160,9 +157,7 @@ class AdministradorPerfilActualizar(AdministradorCorreoBase):
 
         return valor
 
-# ============================
 # RESPUESTA DEL PERFIL
-# ============================
 
 class AdministradorPerfilResponse(AdministradorResponse):
 
@@ -170,9 +165,7 @@ class AdministradorPerfilResponse(AdministradorResponse):
     foto_url: str | None = None
 
 
-# ============================
 # CAMBIAR CONTRASEÑA PROVISIONAL
-# ============================
 
 class AdministradorContrasenaInicial(BaseModel):
 
@@ -184,9 +177,7 @@ class AdministradorContrasenaInicial(BaseModel):
         extra="forbid"
     )
 
-# ============================
 # CAMBIAR CONTRASEÑA DESDE PERFIL
-# ============================
 
 class AdministradorContrasenaPerfil(
     AdministradorContrasenaInicial
@@ -196,9 +187,7 @@ class AdministradorContrasenaPerfil(
         ..., min_length=1
     )
 
-# ============================
 # RESPUESTA CAMBIO DE CONTRASEÑA
-# ============================
 
 class AdministradorContrasenaResponse(BaseModel):
 

@@ -1,0 +1,69 @@
+PROYECTO IOT INTEGRADO
+
+ESTRUCTURA
+src/ contiene el backend FastAPI, el protocolo cifrado, las herramientas y los modelos.
+frontend/ contiene la interfaz Flask y su adaptador hacia el backend.
+requirements.txt reúne las dependencias de ambos.
+
+PREPARACIÓN
+1. Crear y activar un entorno virtual en la raíz del proyecto.
+2. Instalar dependencias desde la raíz:
+   python -m pip install -r requirements.txt
+3. Tener activos MariaDB, Redis y MongoDB.
+4. Crear una base MariaDB NUEVA y vacía e importar src/iot2.sql.
+   El SQL incluye las tablas de aplicaciones. No ejecutarlo sobre una base existente
+   sin revisar el esquema y planear una migración.
+5. Copiar .env.example a .env en la raíz y completar los accesos locales de MariaDB.
+   Ajustar las direcciones de Redis y MongoDB si corresponde.
+   El correo SMTP es opcional; sin CORREO_REMITENTE y CORREO_CLAVE_APP no se enviarán
+   credenciales provisionales de nuevas cuentas.
+6. Desde src, ejecutar:
+   python -m herramientas.despliegue
+   El comando genera la llave maestra y solicita los datos del administrador máster.
+   No se incluyen cuentas ni llaves de otros equipos.
+7. Para preparar telemetría de MongoDB, desde src:
+   python -m herramientas.mantenimiento preparar-mongo
+
+EJECUCIÓN
+Backend, desde src:
+   python index.py
+Frontend, desde frontend (con el backend activo):
+   python app_aplicacion.py
+Acceso: http://127.0.0.1:5000
+
+APLICACIÓN FRONTEND
+1. Con el backend y sus servicios activos, desde src ejecutar:
+   python -m herramientas.aplicaciones
+   Solo el administrador máster puede registrar una aplicación. Guarda el APLICACION_ID
+   que imprime el comando.
+2. Copiar frontend/.env.example a frontend/.env y configurar APLICACION_ID, BACKEND_URL
+   y una FLASK_SECRET_KEY propia.
+3. Copiar el almacén privado_aplicaciones_iot2 (creado en la raíz por el backend) a
+   frontend/privado_aplicaciones_iot2. Alternativamente, establecer IOT_CLIENTE_DIR
+   en ambos procesos para usar IOT_CLIENTE_DIR/aplicacion.
+4. Las cuentas de usuario y administrador también requieren una identidad local vinculada.
+   El almacén por defecto es frontend/privado_iot2. No copiar llaves mediante Git o correo.
+5. Iniciar con python app_aplicacion.py. Este modo verifica la identidad de la aplicación
+   antes de atender la interfaz. python app.py omite esa verificación.
+
+CONSUMO DE INFORMACIÓN DE DISPOSITIVOS
+- El backend expone GET y POST /api/consumo_info_disp/.
+- GET requiere la cookie de sesión iot_sid. POST usa el protocolo cifrado con la acción
+  consumo_info_disp, disponible para sesiones de usuario y administrador.
+- Los administradores pueden consultar cualquier dispositivo; los usuarios solo los
+  dispositivos con una asignación activa en usuarios_dispositivos.
+- La tabla usuarios_dispositivos se incluye en src/iot2.sql. Para una base creada antes
+  de esta integración, aplicar una migración que cree esa tabla; no volver a importar
+  el SQL completo sobre una base existente.
+- Para asignar un dispositivo, insertar una fila activa en usuarios_dispositivos.
+  La consulta requiere MongoDB activo y la colección registros_iot preparada.
+- Parámetros opcionales: id_pub_dispositivo, solo_ultimo, desde, hasta, limite y
+  desplazamiento. solo_ultimo es true por defecto; desde/hasta deben incluir zona horaria.
+
+SEGURIDAD Y COMPATIBILIDAD
+- No subir .env, almacenes privados, llaves ni datos locales.
+- El SQL está destinado a una base nueva y vacía. La actualización de una instalación
+  previa requiere revisar manualmente el esquema antes de ejecutarla.
+- Los modos reto y HMAC se seleccionan con AUTENTICACION_MODO.
+- MINUTOS_SESION_APLICACION controla la duración de sesión de las aplicaciones
+  (240 minutos por defecto).

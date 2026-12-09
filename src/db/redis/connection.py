@@ -9,7 +9,7 @@ from redis import Redis
 # CARGAR VARIABLES DE ENTORNO
 # ============================
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = PROJECT_ROOT / ".env"
 
 load_dotenv(ENV_FILE)
@@ -22,6 +22,9 @@ load_dotenv(ENV_FILE)
 REDIS_HOST = os.getenv("REDIS_HOST", "127.0.0.1")
 REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
 REDIS_DB = int(os.getenv("REDIS_DB", "0"))
+if REDIS_DB != 0:
+    raise ValueError("El proyecto utiliza una sola base Redis: 0.")
+
 REDIS_PASSWORD = os.getenv("REDIS_PASSWORD") or None
 
 REDIS_SOCKET_CONNECT_TIMEOUT = float(
@@ -43,6 +46,7 @@ redis_client = Redis(
     db=REDIS_DB,
     password=REDIS_PASSWORD,
     decode_responses=True,
+    protocol=2,
     socket_connect_timeout=REDIS_SOCKET_CONNECT_TIMEOUT,
     socket_timeout=REDIS_SOCKET_TIMEOUT
 )

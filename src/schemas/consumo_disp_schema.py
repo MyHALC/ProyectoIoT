@@ -3,7 +3,11 @@ from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from schemas.peticiones import ModeloEstricto
+try:
+    from schemas.peticiones import ModeloEstricto
+except ImportError:
+    class ModeloEstricto(BaseModel):
+        model_config = ConfigDict(extra="forbid")
 
 
 class ConsumoDispConsulta(BaseModel):

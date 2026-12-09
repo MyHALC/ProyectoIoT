@@ -9,7 +9,10 @@ from pydantic import (
     field_validator
 )
 
+
+# ===============================
 # REGISTRAR DATOS IOT
+# ===============================
 
 class RegistroIoTEntrada(BaseModel):
 
@@ -35,7 +38,9 @@ class RegistroIoTEntrada(BaseModel):
         return valor.astimezone(timezone.utc)
 
 
+# ===============================
 # CONSULTAR POR DISPOSITIVO
+# ===============================
 
 class RegistroIoTConsulta(BaseModel):
 
@@ -44,7 +49,10 @@ class RegistroIoTConsulta(BaseModel):
         gt=0
     )
 
+
+# ===============================
 # RESPUESTA DE REGISTRO
+# ===============================
 
 class RegistroIoTResponse(BaseModel):
 
@@ -58,7 +66,10 @@ class RegistroIoTResponse(BaseModel):
 
     payload: dict[str, Any]
 
+
+# ===============================
 # VERIFICAR CONEXIÓN
+# ===============================
 
 class MongoConexionResponse(BaseModel):
 

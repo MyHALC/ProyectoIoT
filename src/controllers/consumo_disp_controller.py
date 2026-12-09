@@ -162,7 +162,7 @@ class ConsumoDispController:
                         if error.status_code != 404:
                             raise
                 registros.sort(key=lambda registro: registro.fecha_recepcion, reverse=True)
-                registros = registros[datos.desplazamiento : datos.desplazamiento + datos.limite]
+                registros = registros[: datos.limite]
             else:
                 modulo_mongo.verificar_conexion_mongo()
                 desde = datos.desde or FECHA_MINIMA

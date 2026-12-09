@@ -25,6 +25,7 @@ def main():
             controlador = AdministradoresController() if tipo == 'administrador' else UsuariosController()
             cuenta = controlador.registrar(datos, db, admin)
             print('Cuenta creada y vinculada. Identificador público:', cuenta['id_pub'])
+            print('La contraseña provisional se entregó por el módulo de correo; la persona debe cambiarla al entrar.')
         return 0
     except ValidationError:
         print('Revisa los datos ingresados.')

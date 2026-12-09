@@ -46,7 +46,6 @@ redis_client = Redis(
     db=REDIS_DB,
     password=REDIS_PASSWORD,
     decode_responses=True,
-    protocol=2,
     socket_connect_timeout=REDIS_SOCKET_CONNECT_TIMEOUT,
     socket_timeout=REDIS_SOCKET_TIMEOUT
 )

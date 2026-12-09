@@ -47,22 +47,9 @@ class MedicionesController:
     @staticmethod
     def _valores(registros, campo):
         # Ignora campos ausentes, texto y booleanos; devuelve solo números finitos.
-        # Busca primero coincidencia exacta y, si no existe, sin distinguir mayúsculas/minúsculas.
-        campo_limpio = campo.strip()
-        campo_norm = campo_limpio.casefold()
-        resultado = []
-        for r in registros:
-            payload = r.payload if isinstance(r.payload, dict) else {}
-            if campo_limpio in payload:
-                valor = payload[campo_limpio]
-            else:
-                valor = next(
-                    (v for k, v in payload.items() if isinstance(k, str) and k.strip().casefold() == campo_norm),
-                    None,
-                )
-            if isinstance(valor, (int, float)) and not isinstance(valor, bool) and isfinite(valor):
-                resultado.append((r, valor))
-        return resultado
+        return [(r, r.payload[campo]) for r in registros if
+                isinstance(r.payload.get(campo), (int, float)) and
+                not isinstance(r.payload[campo], bool) and isfinite(r.payload[campo])]
 
     @staticmethod
     def _exigir_periodo_completo(hay_mas):

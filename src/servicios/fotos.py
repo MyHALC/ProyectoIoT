@@ -1,254 +1,79 @@
+"""Fotos de perfil guardadas en el servidor del backend general.
+
+Carpeta configurable con FOTOS_DIR en src/.env (por defecto ProyectoIoT_Backend/datos/fotos_perfil).
+Cada cuenta tiene como máximo una foto, nombrada por su tipo e ID público.
+"""
 import base64
 import os
-import re
 import secrets
-
-from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageOps, UnidentifiedImageError
-
-
 MAX_FOTO = 2 * 1024 * 1024
-MAX_PIXELES = 16_000_000
-DIMENSION_MAXIMA = 512
+TIPOS = {'jpg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp'}
 
 
 class Fotos:
-
-    CARPETAS = {
-        'usuario': 'usuarios',
-        'administrador': 'administradores'
-    }
-
-    # ============================
-    # CARPETA PRINCIPAL
-    # ============================
-
     @staticmethod
     def carpeta():
-
-        proyecto = Path(__file__).resolve().parents[2]
-
         base = os.getenv('FOTOS_DIR', '').strip()
-
-        if base:
-            ruta = Path(base)
-            return ruta if ruta.is_absolute() else proyecto / ruta
-
-        return proyecto / 'datos' / 'fotos_perfil'
-
-    # ============================
-    # VALIDAR REFERENCIA
-    # ============================
-
-    @classmethod
-    def _ruta(cls, entidad, referencia):
-
-        carpeta = cls.CARPETAS.get(entidad.tipo)
-
-        if carpeta is None or not isinstance(referencia, str):
-            return None
-
-        patron = (
-            rf'{carpeta}/{int(entidad.id_pub)}'
-            rf'-[0-9a-f]{{16}}\.jpeg'
-        )
-
-        if not re.fullmatch(patron, referencia):
-            return None
-
-        return cls.carpeta() / referencia
-
-    # ============================
-    # VALIDAR Y CONVERTIR IMAGEN
-    # ============================
+        return Path(base) if base else Path(__file__).resolve().parents[2] / 'datos' / 'fotos_perfil'
 
     @staticmethod
-    def convertir(contenido):
+    def detectar(contenido):
+        if contenido.startswith(b'\xff\xd8\xff'):
+            return 'jpg'
+        if contenido.startswith(b'\x89PNG\r\n\x1a\n'):
+            return 'png'
+        if contenido[:4] == b'RIFF' and contenido[8:12] == b'WEBP':
+            return 'webp'
+        return None
 
-        if not contenido or len(contenido) > MAX_FOTO:
-            raise ValueError(
-                'La imagen no debe pasar de 2 MB.'
-            )
-
-        try:
-
-            with Image.open(
-                BytesIO(contenido),
-                formats=['JPEG', 'PNG', 'WEBP']
-            ) as imagen:
-
-                if imagen.width * imagen.height > MAX_PIXELES:
-                    raise ValueError(
-                        'Las dimensiones de la imagen son demasiado grandes.'
-                    )
-
-                if getattr(imagen, 'n_frames', 1) > 1:
-                    raise ValueError(
-                        'No se permiten imágenes animadas.'
-                    )
-
-                imagen.load()
-
-                imagen = ImageOps.exif_transpose(imagen)
-
-                imagen.thumbnail(
-                    (DIMENSION_MAXIMA, DIMENSION_MAXIMA),
-                    Image.Resampling.LANCZOS
-                )
-
-                rgba = imagen.convert('RGBA')
-
-                # Fondo blanco para imágenes transparentes.
-                resultado = Image.new(
-                    'RGB',
-                    rgba.size,
-                    'white'
-                )
-
-                resultado.paste(
-                    rgba,
-                    mask=rgba.getchannel('A')
-                )
-
-                salida = BytesIO()
-
-                resultado.save(
-                    salida,
-                    format='JPEG',
-                    quality=85,
-                    optimize=True
-                )
-
-                return salida.getvalue()
-
-        except (
-            UnidentifiedImageError,
-            Image.DecompressionBombError,
-            OSError
-        ):
-            raise ValueError(
-                'Usa una imagen JPG, PNG o WebP válida.'
-            ) from None
-
-    # ============================
-    # BUSCAR FOTOGRAFIA
-    # ============================
+    @classmethod
+    def _prefijo(cls, entidad):
+        return f'{entidad.tipo}_{int(entidad.id_pub)}.'
 
     @classmethod
     def buscar(cls, entidad):
-
-        referencia = getattr(
-            entidad.fila,
-            'foto_perfil',
-            None
-        )
-
-        ruta = cls._ruta(entidad, referencia)
-
-        if ruta is None or not ruta.is_file():
+        carpeta = cls.carpeta()
+        if not carpeta.is_dir():
             return None
-
-        return ruta
-
-    # ============================
-    # VERSION DE LA FOTOGRAFIA
-    # ============================
+        for extension in TIPOS:
+            ruta = carpeta / (cls._prefijo(entidad) + extension)
+            if ruta.is_file():
+                return ruta
+        return None
 
     @classmethod
     def version(cls, entidad):
-
+        """Identificador que cambia con cada foto nueva; None si la cuenta no tiene foto."""
         ruta = cls.buscar(entidad)
-
-        if ruta is None:
-            return None
-
-        return ruta.stem.rsplit('-', 1)[-1]
-
-    # ============================
-    # GUARDAR FOTOGRAFIA
-    # ============================
+        return f'{ruta.stat().st_mtime_ns:x}' if ruta else None
 
     @classmethod
     def guardar(cls, entidad, contenido):
-
-        carpeta = cls.CARPETAS.get(entidad.tipo)
-
-        if carpeta is None:
-            raise ValueError(
-                'Esta identidad no admite fotografías.'
-            )
-
-        imagen = cls.convertir(contenido)
-
-        version = secrets.token_hex(8)
-
-        referencia = (
-            f'{carpeta}/'
-            f'{int(entidad.id_pub)}-{version}.jpeg'
-        )
-
-        destino = cls._ruta(entidad, referencia)
-
-        destino.parent.mkdir(
-            parents=True,
-            exist_ok=True
-        )
-
-        temporal = destino.with_suffix('.tmp')
-
-        try:
-
-            temporal.write_bytes(imagen)
-
-            os.replace(
-                temporal,
-                destino
-            )
-
-        finally:
-
-            temporal.unlink(missing_ok=True)
-
-        return referencia
-
-    # ============================
-    # ELIMINAR ARCHIVO
-    # ============================
+        if not contenido or len(contenido) > MAX_FOTO:
+            raise ValueError('La imagen no debe pasar de 2 MB.')
+        extension = cls.detectar(contenido)
+        if extension is None:
+            raise ValueError('Usa una imagen JPG, PNG o WebP.')
+        carpeta = cls.carpeta()
+        carpeta.mkdir(parents=True, exist_ok=True)
+        destino = carpeta / (cls._prefijo(entidad) + extension)
+        temporal = carpeta / f'.{secrets.token_hex(8)}.tmp'
+        temporal.write_bytes(contenido)
+        cls.eliminar(entidad)
+        os.replace(temporal, destino)
+        return cls.version(entidad)
 
     @classmethod
-    def eliminar(cls, entidad, referencia):
-
-        ruta = cls._ruta(entidad, referencia)
-
-        if ruta is not None:
-            ruta.unlink(missing_ok=True)
-
-    # ============================
-    # LEER FOTOGRAFIA
-    # ============================
+    def eliminar(cls, entidad):
+        for extension in TIPOS:
+            (cls.carpeta() / (cls._prefijo(entidad) + extension)).unlink(missing_ok=True)
 
     @classmethod
     def leer(cls, entidad):
-
         ruta = cls.buscar(entidad)
-
         if ruta is None:
             return None
-
-        try:
-
-            contenido = ruta.read_bytes()
-
-        except FileNotFoundError:
-
-            return None
-
-        return {
-            'tipo': 'image/jpeg',
-            'version': ruta.stem.rsplit('-', 1)[-1],
-            'contenido': base64.b64encode(
-                contenido
-            ).decode('ascii')
-        }
+        return {'tipo': TIPOS[ruta.suffix[1:]], 'version': cls.version(entidad),
+                'contenido': base64.b64encode(ruta.read_bytes()).decode('ascii')}

@@ -21,7 +21,10 @@ from schemas.registro_iot_schema import (
     MongoConexionResponse
 )
 
+
+# ===============================
 # CONVERTIR MODELO A RESPUESTA
+# ===============================
 
 def convertir_respuesta(
     registro: RegistroIoT
@@ -36,7 +39,9 @@ def convertir_respuesta(
     )
 
 
+# ===============================
 # VERIFICAR CONEXIÓN
+# ===============================
 
 def verificar_conexion_mongo() -> MongoConexionResponse:
 
@@ -84,7 +89,10 @@ def verificar_conexion_mongo() -> MongoConexionResponse:
         tipo="timeseries"
     )
 
+
+# ===============================
 # REGISTRAR LECTURA
+# ===============================
 
 def registrar_datos_iot(
     datos: RegistroIoTEntrada
@@ -120,7 +128,9 @@ def registrar_datos_iot(
     return convertir_respuesta(registro)
 
 
+# ===============================
 # OBTENER ÚLTIMO REGISTRO
+# ===============================
 
 def obtener_ultimo_registro(
     datos: RegistroIoTConsulta
@@ -150,52 +160,3 @@ def obtener_ultimo_registro(
         )
 
     return convertir_respuesta(registro)
-
-class RepositorioRegistrosIoT:
-
-    @staticmethod
-    def historial(
-        id_priv: int,
-        desde: datetime,
-        hasta: datetime,
-        limite: int,
-        desplazamiento: int,
-    ) -> list[RegistroIoTResponse]:
-        # Evita consultas sin límite o con parámetros incorrectos.
-        if (
-            id_priv <= 0
-            or limite <= 0
-            or desplazamiento < 0
-            or desde >= hasta
-        ):
-            raise HTTPException(
-                status_code=422,
-                detail="Parámetros de historial inválidos."
-            )
-
-        verificar_conexion_mongo()
-
-        try:
-            # Filtra las mediciones del dispositivo dentro del período.
-            registros = (
-                RegistroIoT.objects(
-                    id_priv_dispositivo=id_priv,
-                    fecha_generacion__gte=desde,
-                    fecha_generacion__lt=hasta,
-                )
-                .order_by("fecha_generacion", "id")
-                .skip(desplazamiento)
-                .limit(limite)
-            )
-
-            # Reutiliza el formato de respuesta existente.
-            return [
-                convertir_respuesta(registro)
-                for registro in registros
-            ]
-
-        except (PyMongoError, OperationError, ConnectionFailure) as error:
-            raise HTTPException(
-                status_code=503,
-                detail="No se pudo consultar el historial en MongoDB."
-            ) from error

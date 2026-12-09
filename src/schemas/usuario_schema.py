@@ -4,9 +4,13 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    field_validator
+    field_validator,
+    model_validator
 )
 
+
+# Nombre de usuario: letras, números, punto, guion y guion bajo (sin '@' ni espacios, para no chocar con el correo).
+PATRON_USUARIO = r"^[A-Za-z0-9._-]+$"
 
 
 class CorreoBase(BaseModel):
@@ -72,17 +76,29 @@ class UsuarioConsultaCorreo(CorreoBase):
 
 
 class UsuarioPerfilActualizar(BaseModel):
+    # Solo se cambian los campos enviados; la contraseña actual confirma la operación.
     model_config = ConfigDict(extra="forbid")
 
-    usuario: str = Field(
-        ..., min_length=3, max_length=30, pattern=r"^[A-Za-z0-9._-]+$"
-    )
+    usuario: str | None = Field(default=None, min_length=3, max_length=30,
+                                pattern=r"^[A-Za-z0-9._-]+$")
+    nombre: str | None = Field(default=None, min_length=1, max_length=30)
+    apellido: str | None = Field(default=None, min_length=1, max_length=50)
     contrasena_actual: str = Field(..., min_length=1, max_length=128)
 
-    @field_validator("usuario", mode="before")
+    @field_validator("usuario", "nombre", "apellido", mode="before")
     @classmethod
-    def limpiar_usuario(cls, valor):
-        return valor.strip() if isinstance(valor, str) else valor
+    def limpiar_campo(cls, valor):
+        if valor is None:
+            raise ValueError("Omite los campos que no deseas cambiar; no envíes null.")
+        if isinstance(valor, str):
+            return valor.strip()
+        return valor
+
+    @model_validator(mode="after")
+    def exigir_cambio(self):
+        if not self.model_fields_set.intersection({'usuario', 'nombre', 'apellido'}):
+            raise ValueError("Indica al menos un campo del perfil para cambiar.")
+        return self
 
 
 class UsuarioListado(BaseModel):
@@ -109,4 +125,4 @@ class LoginRespuesta(BaseModel):
 
     mensaje: str
     CorreoElectronico: str
-    usuario: UsuarioResponse
+    usuario: UsuarioResponse

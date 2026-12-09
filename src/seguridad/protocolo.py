@@ -35,9 +35,9 @@ class Protocolo:
         return base64.b64encode(datos).decode('ascii')
 
     @classmethod
-    def paquete(cls, datos, llave, **identificador):
+    def paquete(cls, datos, llave, aad=None, **identificador):
         plano, iv = com_segura.preparar_datos(datos)
-        cuerpo = cifrar(llave, plano, iv, str(datos['id_cliente']).encode('utf-8'))
+        cuerpo = cifrar(llave, plano, iv, str(datos['id_cliente']).encode('utf-8') if aad is None else aad)
         return {**identificador, **com_segura.armar_body(cuerpo, iv)}
 
     @classmethod

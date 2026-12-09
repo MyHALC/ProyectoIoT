@@ -40,8 +40,8 @@ class ProtectorLlaves:
 
 
 def contexto_identidad(entidad):
-    # v2 vincula la llave de identidad con un resumen de los datos de alta.
-    # Cualquier alteración directa de esos datos invalida la autenticación AES-GCM.
+    # v2: el contexto incluye el sello (SHA-256) de los datos de alta de la entidad.
+    # Si un dato sellado cambia en MariaDB fuera de un proceso autorizado, la llave ya no abre.
     from seguridad.sello import resumen
     return f'iot2/identidad/v2/{entidad.tipo}/{entidad.id_priv}/{entidad.id_pub}/{resumen(entidad)}'.encode('ascii')
 
@@ -70,15 +70,15 @@ def obtener_llave_sesion(id_sesion):
 
 
 
-def cifrar_login(db, id_cliente, pl, iv, tipo='usuario'):
+def cifrar_login(db, id_cliente, pl, iv, tipo='usuario', aad=None):
     llave = obtener_llave_usuario(db, id_cliente, tipo)
-    return None if llave is None else cifrar(llave, pl, iv, modulo_cifrado.crear_aad(id_cliente))
+    return None if llave is None else cifrar(llave, pl, iv, modulo_cifrado.crear_aad(id_cliente) if aad is None else aad)
 
 
 
-def descifrar_login(db, id_cliente, pl_c, iv, tipo='usuario'):
+def descifrar_login(db, id_cliente, pl_c, iv, tipo='usuario', aad=None):
     llave = obtener_llave_usuario(db, id_cliente, tipo)
-    return None if llave is None else descifrar(llave, pl_c, iv, modulo_cifrado.crear_aad(id_cliente))
+    return None if llave is None else descifrar(llave, pl_c, iv, modulo_cifrado.crear_aad(id_cliente) if aad is None else aad)
 
 
 

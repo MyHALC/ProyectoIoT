@@ -29,7 +29,7 @@ def login(datos: PeticionLoginCifrada, db: Session = Depends(obtener_db)):
     return autenticacion.iniciar(db, 'usuario', datos)
 
 
-# Operaciones nuevas del ZIP: conservan nuestro canal cifrado y anti-reenvio.
+# Operaciones nuevas: conservan nuestro canal cifrado y anti-reenvio.
 from schemas.cifrado_schema import PeticionCifrada, RespuestaCifrada
 from controllers.sesiones_controller import SesionesController
 
@@ -39,7 +39,7 @@ def consultar_usuario(datos: PeticionCifrada, db: Session = Depends(obtener_db))
     return SesionesController().procesar_peticion(datos, db, 'usuario_por_correo')
 
 
-# Endpoints de perfil y monitoreo del ZIP; reutilizan el canal cifrado actual.
+# Endpoints de perfil y monitoreo; reutilizan el canal cifrado actual.
 sesiones_controller = SesionesController()
 
 

@@ -49,10 +49,8 @@ def crear_sesion(
 
     with redis_client.pipeline(transaction=True) as pipe:
 
-        pipe.hset(
-            clave,
-            mapping=datos
-        )
+        for campo, valor in datos.items():
+            pipe.hset(clave, campo, valor)
 
         pipe.expire(clave, ttl)
 

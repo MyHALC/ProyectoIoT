@@ -16,6 +16,7 @@ class Identidad:
     seguridad: object
     info: object
     correo: str | None = None
+    registrado_por: int | None = None
 
     @property
     def id_pub(self):
@@ -39,6 +40,7 @@ class Identidad:
         if self.tipo == 'aplicacion':
             return {**datos, 'tipo_app': self.info.tipo_app, 'origen_cors': self.info.origen_cors}
         datos['contra_cambiada'] = self.seguridad.contra_cambiada
+        datos['foto_perfil'] = self.fila.foto_perfil
         if self.tipo == 'administrador':
             datos['es_master'] = bool(self.fila.es_master)
         return {**datos, 'usuario': self.fila.usuario, 'apellido': self.info.apellido, 'correo': self.correo,
@@ -68,11 +70,15 @@ class RepositorioIdentidades:
         if tipo == 'dispositivo':
             datos = self.db.get(DispositivoInfo, fila.id_priv)
             seguridad = self.db.get(DispositivoSeguridad, fila.id_priv)
-            return Identidad(tipo, fila, seguridad, datos) if datos and seguridad else None
+            registro = self.db.scalar(select(DispositivoRegistrado.id_priv_admin).where(
+                DispositivoRegistrado.id_priv_dispositivo == fila.id_priv))
+            return Identidad(tipo, fila, seguridad, datos, registrado_por=registro) if datos and seguridad else None
         if tipo == 'aplicacion':
             datos = self.db.get(AplicacionInfo, fila.id_priv)
             seguridad = self.db.get(AplicacionSeguridad, fila.id_priv)
-            return Identidad(tipo, fila, seguridad, datos) if datos and seguridad else None
+            registro = self.db.scalar(select(AplicacionRegistrada.id_priv_admin).where(
+                AplicacionRegistrada.id_priv_aplicacion == fila.id_priv))
+            return Identidad(tipo, fila, seguridad, datos, registrado_por=registro) if datos and seguridad else None
         datos = self.db.get(self.personas[tipo][1], fila.id_priv)
         correo = self.db.scalar(select(Correo).where(*self.propietario(Correo, tipo, fila.id_priv)))
         seguridad = self.db.scalar(select(Contrasena).where(*self.propietario(Contrasena, tipo, fila.id_priv)))
@@ -102,7 +108,8 @@ class RepositorioIdentidades:
                 return privado, publico
         raise RuntimeError('No se pudo asignar una identidad nueva.')
 
-    def crear_persona(self, tipo, datos, hash_guardado):
+    def crear_persona(self, tipo, datos, hash_guardado, emitidos):
+        # Inserta los datos declarados y los valores emitidos exclusivamente por la RoT.
         tabla, nombres = self.personas[tipo]
         correo = datos.correo.strip().lower()
         if self.db.scalar(select(Correo.id_priv).where(Correo.correo == correo)) is not None:
@@ -111,14 +118,17 @@ class RepositorioIdentidades:
             raise ValueError('El correo coincide con otro alias.')
         if datos.usuario is not None and self.buscar_persona(tipo, datos.usuario):
             raise ValueError('El usuario ya está registrado.')
-        usuario = datos.usuario or self.usuario_automatico(tipo, correo)
-        privado, publico = self.ids(tabla)
-        fila = tabla(id_priv=privado, id_pub=publico, usuario=usuario, activo=0)
+        privado, publico = emitidos['id_priv'], emitidos['id_pub']
+        campos = {'es_master': emitidos['es_master']} if tipo == 'administrador' else {}
+        fila = tabla(id_priv=privado, id_pub=publico, usuario=emitidos['usuario'],
+                     activo=emitidos['activo'], foto_perfil=None, **campos)
         self.db.add(fila)
         self.db.flush()
-        propietario = {'id_priv_usuario': privado, 'id_priv_admin': None} if tipo == 'usuario' else {'id_priv_admin': privado, 'id_priv_usuario': None}
+        propietario = {'id_priv_usuario': privado, 'id_priv_admin': None} if tipo == 'usuario' else {
+            'id_priv_admin': privado, 'id_priv_usuario': None}
         info = nombres(id_priv=privado, nombre=datos.nombre, apellido=datos.apellido)
-        seguridad = Contrasena(**propietario, contrasena=hash_guardado, contra_cambiada=0, llave_hmac_cifrada=None)
+        seguridad = Contrasena(**propietario, contrasena=hash_guardado,
+                                contra_cambiada=emitidos['contra_cambiada'], llave_hmac_cifrada=None)
         self.db.add_all([info, seguridad, Correo(**propietario, correo=correo)])
         self.db.flush()
         return Identidad(tipo, fila, seguridad, info, correo)
@@ -133,29 +143,32 @@ class RepositorioIdentidades:
             numero += 1
         return usuario
 
-    def crear_dispositivo(self, datos, admin):
-        privado, publico = self.ids(Dispositivo)
-        fila = Dispositivo(id_priv=privado, id_pub=publico, activo=0)
+    def crear_dispositivo(self, datos, admin, emitidos):
+        privado, publico = emitidos['id_priv'], emitidos['id_pub']
+        fila = Dispositivo(id_priv=privado, id_pub=publico, activo=emitidos['activo'])
         self.db.add(fila)
         self.db.flush()
         info = DispositivoInfo(id_priv=privado, nombre=datos.nombre, tipo_disp=datos.tipo_disp)
         seguridad = DispositivoSeguridad(id_priv=privado, llave_hmac_cifrada=None)
-        self.db.add_all([info, seguridad, DispositivoRegistrado(id_priv_admin=admin.id_priv, id_priv_dispositivo=privado)])
+        relacion = DispositivoRegistrado(id_priv_admin=admin.id_priv, id_priv_dispositivo=privado)
+        self.db.add_all([info, seguridad, relacion])
         self.db.flush()
-        return Identidad('dispositivo', fila, seguridad, info)
+        return Identidad('dispositivo', fila, seguridad, info, registrado_por=admin.id_priv)
 
-    def crear_aplicacion(self, datos, admin):
+    def crear_aplicacion(self, datos, admin, emitidos):
         if datos.origen_cors is not None and self.db.scalar(
                 select(AplicacionInfo.id_priv).where(AplicacionInfo.origen_cors == datos.origen_cors)) is not None:
             raise ValueError('El origen CORS ya está registrado.')
-        privado, publico = self.ids(Aplicacion)
-        fila = Aplicacion(id_priv=privado, id_pub=publico, activo=0)
+        privado, publico = emitidos['id_priv'], emitidos['id_pub']
+        fila = Aplicacion(id_priv=privado, id_pub=publico, activo=emitidos['activo'])
         self.db.add(fila)
         self.db.flush()
         info = AplicacionInfo(id_priv=privado, nombre=datos.nombre, tipo_app=datos.tipo_app,
                               origen_cors=datos.origen_cors)
-        seguridad = AplicacionSeguridad(id_priv=privado, llave_hmac_cifrada='')
+        # La columna no admite NULL: marcador temporal sustituido por Confianza.establecer().
+        seguridad = AplicacionSeguridad(
+            id_priv=privado, llave_hmac_cifrada=base64.b64encode(secrets.token_bytes(60)).decode('ascii'))
         relacion = AplicacionRegistrada(id_priv_admin=admin.id_priv, id_priv_aplicacion=privado)
         self.db.add_all([info, seguridad, relacion])
         self.db.flush()
-        return Identidad('aplicacion', fila, seguridad, info)
+        return Identidad('aplicacion', fila, seguridad, info, registrado_por=admin.id_priv)

@@ -6,7 +6,6 @@ from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from fastapi.middleware.cors import CORSMiddleware
 from redis.exceptions import RedisError
 from sqlalchemy.exc import OperationalError
 import uvicorn
@@ -15,10 +14,11 @@ from controllers.autenticacion_controller import AutenticacionController
 from db.comprobaciones import comprobar_redis
 from db.sql import obtener_engine
 from db.mysql.esquema import EsquemaIoT2
+from middleware.cors_frontend import configurar_cors, registrar_verificacion_frontend
 from seguridad.cifrado import ProtectorLlaves
 from routes import usuarios_routes, administradores_routes, dispositivos_routes, sesiones_routes, registros_iot_routes
 from routes import instalacion_routes, perfil_routes, aplicaciones_routes
-from routes import consumo_disp_routes
+from routes import consumo_disp_routes, registro_routes
 from seguridad.auditoria import Auditoria
 
 
@@ -52,18 +52,17 @@ class Servidor:
                                 ('comunicacion', sesiones_routes.comunicacion), ('registros-iot', registros_iot_routes.router),
                                 ('instalacion', instalacion_routes.router), ('perfil', perfil_routes.router),
                                 ('aplicaciones', aplicaciones_routes.router),
-                                ('consumo_info_disp', consumo_disp_routes.router)):
+                                ('consumo_info_disp', consumo_disp_routes.router),
+                                ('admin/registro', registro_routes.router)):
             self.app.include_router(router, prefix='/api/' + prefijo, tags=[prefijo])
+        registrar_verificacion_frontend(self.app)
         self.app.get('/api/autenticacion/configuracion/')(AutenticacionController.configuracion)
         self.app.get('/')(self.inicio)
         self.app.middleware('http')(self.proteger)
         self.app.add_exception_handler(RedisError, self.servicio_no_disponible)
         self.app.add_exception_handler(OperationalError, self.servicio_no_disponible)
         self.app.add_exception_handler(RequestValidationError, self.datos_invalidos)
-        self.app.add_middleware(CORSMiddleware,
-            allow_origins=['http://127.0.0.1:5000', 'http://localhost:5000'],
-            allow_credentials=True, allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-            allow_headers=['Content-Type', 'Authorization', 'X-Telemetry-Key'])
+        configurar_cors(self.app)
 
     @staticmethod
     @asynccontextmanager
@@ -81,7 +80,8 @@ class Servidor:
 
     async def proteger(self, request, call_next):
         ruta = request.url.path
-        if request.method == 'POST' and ruta.endswith(('/reto/', '/login/', '/autenticar/', '/registro/')):
+        if request.method == 'POST' and (ruta.endswith(('/reto/', '/login/', '/autenticar/', '/registro/'))
+                                         or ruta.startswith('/api/admin/registro/')):
             if not self.limite.permitir(request.client.host if request.client else 'local'):
                 return JSONResponse(status_code=429, content={'detail': 'Demasiados intentos. Espera un minuto.'})
         respuesta = await call_next(request)

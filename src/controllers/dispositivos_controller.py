@@ -34,11 +34,10 @@ class DispositivosController:
         return [e.publica() for e in repo.listar('dispositivo') if e.id_priv in privados]
 
     def registrar(self, datos, db, responsable):
-        if responsable.tipo != 'administrador':
-            raise HTTPException(403, detail='Se requiere un administrador autorizado.')
-        entidad = RepositorioIdentidades(db).crear_dispositivo(datos, responsable)
-        Confianza(db).establecer(entidad, responsable)
-        return entidad.publica()
+        from controllers.registro_controller import RegistroEntidades
+        from schemas.identidad import RegistroDispositivo
+        registro = datos if isinstance(datos, RegistroDispositivo) else RegistroDispositivo.model_validate(datos)
+        return RegistroEntidades.dispositivo(registro, db, responsable)
 
     def cambiar_estado(self, id_pub, activo, db, responsable):
         if responsable.tipo != 'administrador':
@@ -65,8 +64,10 @@ class DispositivosController:
         self.consultar_por_id({'id_pub': id_pub}, db, responsable)
         cambio = DispositivoActualizar.model_validate({k: v for k, v in datos.items() if k != 'id_pub'})
         entidad = RepositorioIdentidades(db).por_id('dispositivo', id_pub)
+        llave = Confianza.llave(entidad)
         for campo, valor in cambio.model_dump(exclude_none=True).items():
             setattr(entidad.info, campo, valor)
+        Confianza(db).resellar(entidad, llave)
         db.commit()
         return entidad.publica()
 

@@ -8,11 +8,7 @@ from .administradores_controller import AdministradoresController
 
 class AplicacionesController:
     def registrar(self, datos, db, responsable):
-        AdministradoresController.validar_master(responsable, db)
-        try:
-            entidad = RepositorioIdentidades(db).crear_aplicacion(datos, responsable)
-            Confianza(db).establecer(entidad, responsable)
-        except IntegrityError as error:
-            db.rollback()
-            raise HTTPException(409, detail='El origen CORS ya está registrado.') from error
-        return entidad.publica()
+        from controllers.registro_controller import RegistroEntidades
+        from schemas.aplicacion_schema import RegistroAplicacion
+        registro = datos if isinstance(datos, RegistroAplicacion) else RegistroAplicacion.model_validate(datos)
+        return RegistroEntidades.aplicacion(registro, db, responsable)

@@ -89,11 +89,13 @@ class AdministradoresController(UsuariosController):
                     encontrada = repo.buscar_persona(self.tipo, alias)
                     if encontrada and encontrada.id_priv != entidad.id_priv:
                         raise HTTPException(409, detail='El alias pertenece a otra cuenta.')
-                identidad = {'id_cliente': entidad.id_pub, 'llave': Protocolo.base64(Confianza.llave(entidad))}
+                llave = Confianza.llave(entidad)
+                identidad = {'id_cliente': entidad.id_pub, 'llave': Protocolo.base64(llave)}
                 with AlmacenLlaves(self.tipo).actualizar_aliases(entidad.alias(), {datos.usuario, datos.correo}, identidad):
                     entidad.fila.usuario = datos.usuario
                     entidad.info.nombre, entidad.info.apellido = datos.nombre, datos.apellido
                     correo.correo = datos.correo
+                    Confianza(db).resellar(entidad, llave)
                     db.commit()
                 return self.consultar_perfil(repo.por_id(self.tipo, entidad.id_pub))
             except (HTTPException, IntegrityError, SQLAlchemyError):

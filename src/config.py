@@ -35,6 +35,12 @@ class Configuracion:
         self.maestra = os.getenv('LLAVE_MAESTRA', '').strip()
         self.bd = os.environ.setdefault('DB_NAME', 'iot2')
         os.environ.setdefault('DB_USER', 'iot_app')
+        origenes_env = [
+            origen.strip().rstrip('/')
+            for origen in os.getenv('ORIGENES_CORS', '').split(',')
+            if origen.strip() and origen.strip() != '*'
+        ]
+        self.origenes_cors = origenes_env or ['http://127.0.0.1:5000', 'http://localhost:5000']
         if (self.modo not in {'reto', 'hmac'} or self.ttl <= 0 or
                 self.ttl_aplicacion <= 0 or not self.prefijo):
             raise ValueError('Revisa el modo, la duración de sesión y el prefijo Redis.')

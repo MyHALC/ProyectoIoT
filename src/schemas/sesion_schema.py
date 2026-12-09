@@ -20,6 +20,7 @@ class PeticionSesion(BaseModel):
                     'subir_foto', 'eliminar_foto', 'obtener_foto', 'registrar_aplicacion',
                     'actualizar_perfil_usuario', 'consumo_info_disp', 'perfil_usuario',
                     'contrasena_usuario', 'cambiar_foto_usuario', 'borrar_foto_usuario',
+                    'cambiar_foto_administrador', 'borrar_foto_administrador',
                     'sesion_usuario', 'cerrar_sesion_usuario', 'monitorear_dispositivos_usuario',
                     'actualizar_dispositivo', 'historial_lecturas', 'resumen_lecturas',
                     'alertas_lecturas', 'consumo_lecturas']

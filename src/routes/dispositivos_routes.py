@@ -70,6 +70,13 @@ def listar_dispositivos(datos: Annotated[DispositivoListado, Query()], request: 
     return dispositivos[:datos.limite]
 
 
+@router.post('/lecturas/', response_model=RespuestaCifrada, status_code=201)
+def registrar_lectura(datos: PeticionCifrada, request: Request,
+                      db: Session = Depends(obtener_db)):
+    # Guarda una medición del dispositivo usando su sesión y el proceso existente.
+    return SesionesController().procesar_peticion(
+        datos, db, 'registrar_lectura', id_cookie=request.cookies.get(SESSION_COOKIE))
+
 # Las modificaciones conservan el protocolo cifrado y los permisos existentes.
 @router.patch('/{id_pub}', response_model=RespuestaCifrada)
 def integracion_actualizar(id_pub: int, datos: PeticionCifrada, request: Request,

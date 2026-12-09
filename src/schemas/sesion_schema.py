@@ -11,7 +11,7 @@ class PeticionSesion(BaseModel):
     # Limita los nombres de acción; el controlador comprueba sus permisos.
     accion: Literal['perfil', 'usuarios', 'eco', 'salir', 'sesion_actual',
                     'registrar_dispositivo', 'registrar_administrador',
-                    'dispositivos', 'registrar_lectura', 'ultima_lectura',
+                    'dispositivos', 'consultar_dispositivos', 'registrar_lectura', 'ultima_lectura',
                     'consultar_instalacion', 'actualizar_instalacion', 'administradores',
                     'perfil_administrador', 'actualizar_perfil', 'estado_administrador',
                     'contrasena_inicial', 'cambiar_contrasena', 'usuario_por_correo',

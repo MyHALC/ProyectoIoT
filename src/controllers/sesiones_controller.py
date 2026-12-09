@@ -151,6 +151,9 @@ class SesionesController:
         # Delega las acciones existentes y conserva sus permisos.
         # Lee la acción y los datos que ya superaron la validación.
         accion, datos = peticion.accion, peticion.datos
+        # Entrada exclusiva del perfil de usuario, preparada para conectar su función de contraseña.
+        if accion == 'contrasena_usuario' and entidad.tipo == 'usuario':
+            return True, UsuariosController().cambiar_contrasena_perfil(datos, db, entidad)
         # Los nombres del ZIP delegan en las acciones que ya tiene el backend.
         acciones_usuario = {'perfil_usuario': 'perfil', 'contrasena_usuario': 'cambiar_contrasena',
                             'cambiar_foto_usuario': 'subir_foto', 'borrar_foto_usuario': 'eliminar_foto',
@@ -251,6 +254,8 @@ class SesionesController:
             if encontrada is None:
                 raise HTTPException(404, detail='Cuenta no encontrada.')
             return True, encontrada.publica()
+        if accion == 'consultar_dispositivos':
+            return True, DispositivosController.consultar(datos, db, entidad)
         if accion == 'dispositivo_por_id':
             return True, DispositivosController().consultar_por_id(datos, db, entidad)
         if accion == 'dispositivos_por_admin':

@@ -1,6 +1,4 @@
-from schemas.perfil_usuario_schema import PeticionFotoCifrada
-from db.redis.session_repository import SESSION_COOKIE
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from controllers.autenticacion_controller import AutenticacionController
 from controllers.usuarios_controller import UsuariosController
@@ -44,56 +42,42 @@ sesiones_controller = SesionesController()
 
 
 @router.post('/perfil/', response_model=RespuestaCifrada)
-def consultar_perfil(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+def consultar_perfil(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
     return sesiones_controller.procesar_peticion(
-        datos, db, 'perfil_usuario', id_cookie=request.cookies.get(SESSION_COOKIE)
+        datos, db, 'perfil_usuario', tipo_requerido='usuario'
     )
 
 
 @router.patch('/perfil/', response_model=RespuestaCifrada)
-def actualizar_perfil(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+def actualizar_perfil(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
     return sesiones_controller.procesar_peticion(
-        datos, db, 'actualizar_perfil_usuario', id_cookie=request.cookies.get(SESSION_COOKIE)
+        datos, db, 'actualizar_perfil_usuario', tipo_requerido='usuario'
     )
 
 
 @router.post('/perfil/contrasena/', response_model=RespuestaCifrada)
-def cambiar_contrasena(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+def cambiar_contrasena(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
     return sesiones_controller.procesar_peticion(
-        datos, db, 'contrasena_usuario', id_cookie=request.cookies.get(SESSION_COOKIE)
-    )
-
-
-@router.put('/perfil/foto/', response_model=RespuestaCifrada)
-def cambiar_foto(datos: PeticionFotoCifrada, request: Request, db: Session = Depends(obtener_db)):
-    return SesionesController(archivo=datos.contenido).procesar_peticion(
-        datos, db, 'cambiar_foto_usuario', id_cookie=request.cookies.get(SESSION_COOKIE)
-    )
-
-
-@router.delete('/perfil/foto/', response_model=RespuestaCifrada)
-def borrar_foto(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
-    return sesiones_controller.procesar_peticion(
-        datos, db, 'borrar_foto_usuario', id_cookie=request.cookies.get(SESSION_COOKIE)
+        datos, db, 'contrasena_usuario', tipo_requerido='usuario'
     )
 
 
 @router.post('/perfil/sesion/', response_model=RespuestaCifrada)
-def consultar_sesion(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+def consultar_sesion(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
     return sesiones_controller.procesar_peticion(
-        datos, db, 'sesion_usuario', id_cookie=request.cookies.get(SESSION_COOKIE)
+        datos, db, 'sesion_usuario', tipo_requerido='usuario'
     )
 
 
 @router.post('/perfil/sesion/cerrar/', response_model=RespuestaCifrada)
-def cerrar_sesion(datos: PeticionCifrada, request: Request, response: Response, db: Session = Depends(obtener_db)):
+def cerrar_sesion(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
     return sesiones_controller.procesar_peticion(
-        datos, db, 'cerrar_sesion_usuario', id_cookie=request.cookies.get(SESSION_COOKIE), response=response
+        datos, db, 'cerrar_sesion_usuario', tipo_requerido='usuario'
     )
 
 
 @router.post('/dispositivos/monitoreo/', response_model=RespuestaCifrada)
-def monitorear_dispositivos(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+def monitorear_dispositivos(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
     return sesiones_controller.procesar_peticion(
-        datos, db, 'monitorear_dispositivos_usuario', id_cookie=request.cookies.get(SESSION_COOKIE)
+        datos, db, 'monitorear_dispositivos_usuario', tipo_requerido='usuario'
     )

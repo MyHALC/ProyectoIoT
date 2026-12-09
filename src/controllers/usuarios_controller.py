@@ -83,24 +83,31 @@ class UsuariosController:
             llave = Confianza.llave(entidad)
         except (ValueError, InvalidTag):
             raise HTTPException(401, detail='La identidad no tiene confianza vigente.') from None
+        # Los campos omitidos conservan su valor actual.
+        campos = cambio.model_dump(exclude_unset=True, exclude={'contrasena_actual'})
+        usuario = campos.get('usuario', entidad.fila.usuario)
         identidad = {'id_cliente': entidad.id_pub, 'llave': Protocolo.base64(llave)}
         with redis_client.lock(config.prefijo + 'altas-personas', timeout=30, blocking_timeout=5):
             try:
                 repo = RepositorioIdentidades(db)
-                alias_nuevo = cambio.usuario.casefold()
-                for tipo in ('usuario', 'administrador'):
-                    for cuenta in repo.listar(tipo):
-                        if cuenta.tipo == entidad.tipo and cuenta.id_priv == entidad.id_priv:
-                            continue
-                        if any(alias and alias.casefold() == alias_nuevo for alias in cuenta.alias()):
-                            raise HTTPException(409, detail='El nombre de usuario ya está registrado.')
+                if 'usuario' in campos:
+                    for tipo in ('usuario', 'administrador'):
+                        for cuenta in repo.listar(tipo):
+                            if cuenta.tipo == entidad.tipo and cuenta.id_priv == entidad.id_priv:
+                                continue
+                            if any(alias and alias.casefold() == usuario.casefold() for alias in cuenta.alias()):
+                                raise HTTPException(409, detail='El nombre de usuario ya está registrado.')
 
                 with AlmacenLlaves('usuario').actualizar_aliases(
-                    entidad.alias(), {cambio.usuario, entidad.correo}, identidad
+                    entidad.alias(), {usuario, entidad.correo}, identidad
                 ):
-                    entidad.fila.usuario = cambio.usuario
+                    if 'usuario' in campos:
+                        entidad.fila.usuario = usuario
+                    for campo in ('nombre', 'apellido'):
+                        if campo in campos:
+                            setattr(entidad.info, campo, campos[campo])
                     db.commit()
-                return entidad.publica()
+                return repo.por_id('usuario', entidad.id_pub).publica()
             except HTTPException:
                 db.rollback()
                 raise
@@ -112,7 +119,14 @@ class UsuariosController:
                 raise
             except ValueError as error:
                 db.rollback()
-                raise HTTPException(409, detail='No se pudo actualizar el nombre de usuario.') from error
+                raise HTTPException(409, detail='No se pudo actualizar el perfil.') from error
+
+    def cambiar_contrasena_perfil(self, datos, db, entidad):
+        # Punto de integración de la función pendiente. Por ahora reutiliza el método actual.
+        from schemas.administrador_schema import AdministradorContrasenaPerfil
+        cambio = AdministradorContrasenaPerfil.model_validate(datos)
+        return self.cambiar_contrasena(cambio.contrasena_nueva, db, entidad,
+                                      provisional=False, contrasena_actual=cambio.contrasena_actual)
 
     def cambiar_contrasena(self, contrasena_nueva, db, entidad, *, provisional, contrasena_actual=None):
         credenciales = db.scalar(select(Contrasena).where(

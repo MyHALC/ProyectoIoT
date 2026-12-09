@@ -52,7 +52,7 @@ class SesionesController:
         # Su SHA-256 viaja dentro de la petición cifrada y se comprueba antes de usarlo.
         self.archivo = archivo
 
-    def procesar_peticion(self, paquete, db, accion_requerida=None, id_requerido=None, id_cookie=None, response=None):
+    def procesar_peticion(self, paquete, db, accion_requerida=None, id_requerido=None, id_cookie=None, response=None, tipo_requerido=None):
         # La cookie del ZIP, si se envía, debe coincidir con el paquete cifrado.
         if id_cookie and id_cookie != paquete.id_sesion:
             raise HTTPException(401, detail='Los identificadores de sesión no coinciden.')
@@ -65,6 +65,8 @@ class SesionesController:
             raise HTTPException(401, detail='Sesión inválida o vencida.')
         # Reconstruye la petición y obtiene la identidad asociada antes de operar.
         entidad, peticion, epoca = self._reconstruir_peticion(paquete, sesion, db, accion_requerida)
+        if tipo_requerido is not None and entidad.tipo != tipo_requerido:
+            raise HTTPException(403, detail='La sesión no tiene el tipo de identidad requerido.')
         if id_requerido is not None and peticion.datos.get('id_pub') != id_requerido:
             raise HTTPException(401, detail='El identificador no corresponde al endpoint.')
 
@@ -146,6 +148,9 @@ class SesionesController:
         # Delega las acciones existentes y conserva sus permisos.
         # Lee la acción y los datos que ya superaron la validación.
         accion, datos = peticion.accion, peticion.datos
+        # Entrada exclusiva del perfil de usuario, preparada para conectar su función de contraseña.
+        if accion == 'contrasena_usuario' and entidad.tipo == 'usuario':
+            return True, UsuariosController().cambiar_contrasena_perfil(datos, db, entidad)
         # Los nombres del ZIP delegan en las acciones que ya tiene el backend.
         acciones_usuario = {'perfil_usuario': 'perfil', 'contrasena_usuario': 'cambiar_contrasena',
                             'cambiar_foto_usuario': 'subir_foto', 'borrar_foto_usuario': 'eliminar_foto',

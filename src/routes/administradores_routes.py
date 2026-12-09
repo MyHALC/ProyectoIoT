@@ -5,6 +5,7 @@ from controllers.sesiones_controller import SesionesController
 from db.sql import obtener_db
 from schemas.cifrado_schema import PeticionCifrada, PeticionLoginCifrada, RespuestaCifrada
 from schemas.peticiones import SolicitudReto
+from schemas.perfil_usuario_schema import PeticionFotoCifrada
 
 router = APIRouter()
 autenticacion = AutenticacionController()
@@ -64,3 +65,11 @@ def contrasena_inicial(datos: PeticionCifrada, db: Session = Depends(obtener_db)
 @router.post('/perfil/contrasena', response_model=RespuestaCifrada)
 def cambiar_contrasena(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
     return SesionesController().procesar_peticion(datos, db, 'cambiar_contrasena')
+
+@router.put('/perfil/foto', response_model=RespuestaCifrada)
+def cambiar_foto( datos: PeticionFotoCifrada, db: Session = Depends(obtener_db)):
+    return SesionesController(archivo=datos.contenido).procesar_peticion(datos, db,'cambiar_foto_administrador')
+
+@router.delete('/perfil/foto', response_model=RespuestaCifrada)
+def borrar_foto(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
+    return SesionesController().procesar_peticion(datos, db, 'borrar_foto_administrador')

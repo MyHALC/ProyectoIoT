@@ -1,0 +1,4 @@
+{"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 422, "fecha": "2026-12-09T01:01:51.724997+00:00", "evento": "endpoint"}
+{"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 422, "fecha": "2026-12-09T01:02:00.452358+00:00", "evento": "endpoint"}
+{"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 422, "fecha": "2026-12-09T01:13:18.081082+00:00", "evento": "endpoint"}
+{"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 422, "fecha": "2026-12-09T01:13:23.542616+00:00", "evento": "endpoint"}

@@ -1,4 +1,18 @@
+"""Endpoints de registro:  POST /api/{quien}/registro/{entidad}
 
+  quien   = quién registra. Hoy solo `admin`: el prefijo es FIJO y el servidor comprueba que la sesión
+            cifrada sea de un administrador (tipo_requerido). El nombre de una persona concreta nunca va
+            en la URL: la identidad sale de la sesión, no de lo que diga el cliente.
+  registro = la operación.
+  entidad  = qué se registra: usuario | administrador | dispositivo | aplicacion (un endpoint por entidad).
+
+El administrador máster NO tiene otros endpoints: es un administrador con es_master = 1 y el servidor
+lo comprueba (validar_master: indicador + vínculo con la instalación). Registrar administradores y
+aplicaciones exige máster; usuarios y dispositivos, cualquier administrador activo.
+
+Cada endpoint solo acepta SU acción (accion_requerida), así que no se puede registrar por el endpoint
+genérico /api/comunicacion/. Todos reciben el paquete cifrado del protocolo de sesión.
+"""
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 

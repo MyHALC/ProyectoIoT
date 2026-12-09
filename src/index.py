@@ -1,112 +1,111 @@
+from collections import deque
+from contextlib import asynccontextmanager
+from threading import Lock
+from time import monotonic
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-
-#from db.mysql.connection import engine
-#from db.mongodb.connection import mongo_client
-from db.redis.connection import redis_client
-
-from routes.usuarios_routes import router as usuarios_routes
-from routes.registros_iot_routes import router as registros_iot_routes
-from routes.administradores_routes import router as administradores_routes
-from routes.dispositivos_routes import router as dispositivos_routes
-from routes.sesiones_routes import router as sesiones_routes
-
-from routes.instalacion_routes import  router as instalacion_routes
-
-from routes.aplicaciones_routes import router as aplicaciones_routes
-from routes.registro_routes import router as registro_routes
-
-
-
-app = FastAPI(
-    title="Servidor FastAPI",
-    version="1.0"
-)
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
+from sqlalchemy.exc import OperationalError
+import uvicorn
+from config import config
+from controllers.autenticacion_controller import AutenticacionController
+from db.comprobaciones import comprobar_redis
+from db.sql import obtener_engine
+from db.mysql.esquema import EsquemaIoT2
+from middleware.cors_frontend import configurar_cors, registrar_verificacion_frontend
+from seguridad.cifrado import ProtectorLlaves
+from routes import usuarios_routes, administradores_routes, dispositivos_routes, sesiones_routes, registros_iot_routes
+from routes import instalacion_routes, perfil_routes, aplicaciones_routes
+from routes import consumo_disp_routes, registro_routes
+from seguridad.auditoria import Auditoria
 
 
-# Recursos de bases de datos
-#app.state.mysql = engine
-#app.state.mongodb = mongo_client
-app.state.redis = redis_client
+class LimiteSolicitudes:
+    def __init__(self):
+        self.lock = Lock()
+        self.intentos = {}
+        self.ultima_limpieza = 0
+
+    def permitir(self, ip):
+        ahora = monotonic()
+        with self.lock:
+            if ahora - self.ultima_limpieza >= 60:
+                self.intentos = {k: v for k, v in self.intentos.items() if v and v[-1] > ahora - 60}
+                self.ultima_limpieza = ahora
+            cola = self.intentos.setdefault(ip, deque())
+            while cola and cola[0] <= ahora - 60:
+                cola.popleft()
+            if len(cola) >= 30:
+                return False
+            cola.append(ahora)
+            return True
 
 
-# Configuración CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:5000",
-        "http://localhost:5000"
-    ],
-    allow_credentials=True,
-    allow_methods=[
-        "GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"
-    ],
-    allow_headers=[
-        "Content-Type",
-        "X-Telemetry-Key",
-        "Authorization"
-    ]
-)
+class Servidor:
+    def __init__(self):
+        self.limite = LimiteSolicitudes()
+        self.app = FastAPI(title='IoT Hogar', lifespan=self.preparar)
+        for prefijo, router in (('usuarios', usuarios_routes.router), ('administradores', administradores_routes.router),
+                                ('dispositivos', dispositivos_routes.router), ('sesiones', sesiones_routes.router),
+                                ('comunicacion', sesiones_routes.comunicacion), ('registros-iot', registros_iot_routes.router),
+                                ('instalacion', instalacion_routes.router), ('perfil', perfil_routes.router),
+                                ('aplicaciones', aplicaciones_routes.router),
+                                ('consumo_info_disp', consumo_disp_routes.router),
+                                ('admin/registro', registro_routes.router)):
+            self.app.include_router(router, prefix='/api/' + prefijo, tags=[prefijo])
+        registrar_verificacion_frontend(self.app)
+        self.app.get('/api/autenticacion/configuracion/')(AutenticacionController.configuracion)
+        self.app.get('/')(self.inicio)
+        self.app.middleware('http')(self.proteger)
+        self.app.add_exception_handler(RedisError, self.servicio_no_disponible)
+        self.app.add_exception_handler(OperationalError, self.servicio_no_disponible)
+        self.app.add_exception_handler(RequestValidationError, self.datos_invalidos)
+        configurar_cors(self.app)
+
+    @staticmethod
+    @asynccontextmanager
+    async def preparar(app):
+        if not config.maestra:
+            raise RuntimeError('Falta la llave maestra. Ejecuta primero herramientas.despliegue.')
+        ProtectorLlaves(config.maestra)
+        EsquemaIoT2(obtener_engine()).verificar()
+        comprobar_redis()
+        yield
+
+    @staticmethod
+    def inicio():
+        return {'mensaje': 'Servidor IoT funcionando', 'esquema': 'iot2', 'autenticacion': config.modo}
+
+    async def proteger(self, request, call_next):
+        ruta = request.url.path
+        if request.method == 'POST' and (ruta.endswith(('/reto/', '/login/', '/autenticar/', '/registro/'))
+                                         or ruta.startswith('/api/admin/registro/')):
+            if not self.limite.permitir(request.client.host if request.client else 'local'):
+                return JSONResponse(status_code=429, content={'detail': 'Demasiados intentos. Espera un minuto.'})
+        respuesta = await call_next(request)
+        if ruta.startswith('/api/'):
+            respuesta.headers['Cache-Control'] = 'no-store'
+            await run_in_threadpool(Auditoria.registrar, 'endpoint', metodo=request.method, ruta=ruta,
+                                    estado=respuesta.status_code)
+        return respuesta
+
+    @staticmethod
+    async def servicio_no_disponible(request, error):
+        return JSONResponse(status_code=503, content={'detail': 'MariaDB o Redis no están disponibles.'})
+
+    @staticmethod
+    async def datos_invalidos(request, error):
+        return JSONResponse(status_code=422, content={'detail': 'El formato de la petición no es válido.'})
+
+    @staticmethod
+    def ejecutar():
+        uvicorn.run(app, host='127.0.0.1', port=8000)
 
 
-app.include_router(
-    administradores_routes,
-    prefix="/api/administradores",
-    tags=["Administradores"]
-)
-
-app.include_router(
-    usuarios_routes,
-    prefix="/api/usuarios",
-    tags=["Usuarios"]
-)
-
-app.include_router(
-    registros_iot_routes,
-    prefix="/api/registros-iot",
-    tags=["Registros IoT"]
-)
-
-app.include_router(
-    dispositivos_routes,
-    prefix="/api/dispositivos",
-    tags=["Dispositivos"]
-)
-
-app.include_router(
-    sesiones_routes,
-    prefix="/api/sesiones",
-    tags=["Sesiones Redis"]
-)
-
-app.include_router(
-    instalacion_routes,
-    prefix="/api/instalacion",
-    tags=["Instalación"]
-)
-
-app.include_router(
-    aplicaciones_routes,
-    prefix="/api/aplicaciones",
-    tags=["Aplicaciones"]
-)
-
-# Registro de entidades: POST /api/admin/registro/{usuario|administrador|dispositivo|aplicacion}
-app.include_router(
-    registro_routes,
-    prefix="/api/admin/registro",
-    tags=["Registro de entidades"]
-)
-
-@app.get("/")
-def inicio():
-    return {
-        "mensaje": "Servidor funcionando"
-    }
-
-# Arranque con comprobación de instalación, límites de peticiones y protocolo común.
-from integracion import Servidor, LimiteSolicitudes
-servidor = Servidor(app)
+servidor = Servidor()
+app = servidor.app
 
 if __name__ == '__main__':
     servidor.ejecutar()

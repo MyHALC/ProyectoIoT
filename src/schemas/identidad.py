@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from schemas.usuario_schema import CorreoBase, PATRON_USUARIO, RegistroRequest
+from schemas.usuario_schema import CorreoBase, RegistroRequest
 
 
 class RegistroPersona(CorreoBase):
@@ -7,7 +7,7 @@ class RegistroPersona(CorreoBase):
     # NO hay contraseña: la emite la RoT como provisional y se entrega por el módulo de correo.
     # Cualquier campo extra se rechaza.
     model_config = ConfigDict(extra='forbid')
-    usuario: str = Field(..., min_length=3, max_length=30, pattern=PATRON_USUARIO)
+    usuario: str = Field(..., min_length=3, max_length=30, pattern=r'^[A-Za-z0-9._-]+$')
     nombre: str = Field(..., min_length=1, max_length=30)
     apellido: str = Field(..., min_length=1, max_length=50)
 

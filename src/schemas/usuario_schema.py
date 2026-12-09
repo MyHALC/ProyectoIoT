@@ -4,17 +4,9 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    field_validator,
-    model_validator
+    field_validator
 )
 
-
-# ============================
-# REGLAS COMPARTIDAS (LOGIN Y REGISTRO DE PERSONAS)
-# ============================
-
-PATRON_USUARIO = r"^[A-Za-z0-9._-]+$"                                   # Nombre de usuario (ej. luis5): solo ASCII, sin espacios ni @
-PATRON_CORREO = r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$"  # Correo solo ASCII: sin <, >, comillas, ; ni caracteres invisibles
 
 
 class CorreoBase(BaseModel):
@@ -23,7 +15,7 @@ class CorreoBase(BaseModel):
         ...,
         min_length=5,
         max_length=254,
-        pattern=PATRON_CORREO
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
     )
 
     @field_validator("correo", mode="before")
@@ -40,8 +32,7 @@ class RegistroRequest(CorreoBase):
     model_config = ConfigDict(extra="forbid")
 
     usuario: str = Field(
-        ..., min_length=3, max_length=30,
-        pattern=PATRON_USUARIO                                          # Mismas reglas que el login, para que siempre pueda iniciar sesión
+        ..., min_length=3, max_length=30
     )
 
     nombre: str = Field(
@@ -57,65 +48,41 @@ class RegistroRequest(CorreoBase):
     )
 
     @field_validator(
-        "usuario", "nombre", "apellido",
-        mode="before"
+        "usuario", "nombre", "apellido"
     )
     @classmethod
-    def limpiar_texto(cls, valor):
-        if isinstance(valor, str):
-            valor = valor.strip()
+    def limpiar_texto(cls, valor: str):
+        valor = valor.strip()
 
-            if not valor:
-                raise ValueError("El campo no puede estar vacío")
+        if not valor:
+            raise ValueError("El campo no puede estar vacío")
 
         return valor
 
 
-# ============================
-# LOGIN DE PERSONAS: NOMBRE DE USUARIO O CORREO
-# ============================
-
-class LoginRequest(BaseModel):
-
-    model_config = ConfigDict(extra="forbid")                          # Rechaza campos que no sean usuario, correo o contrasena
-
-    usuario: str | None = Field(
-        default=None, min_length=3, max_length=30,
-        pattern=PATRON_USUARIO                                          # Ej. "luis5"
-    )
-
-    correo: str | None = Field(
-        default=None, min_length=5, max_length=254,
-        pattern=PATRON_CORREO                                           # Ej. "luis@correo.com"
-    )
+class LoginRequest(CorreoBase):
 
     contrasena: str = Field(
-        ..., min_length=1, max_length=128                               # Tope: evita contraseñas enormes que gasten CPU en Argon2
+        ..., min_length=1
     )
-
-    @field_validator("usuario", mode="before")
-    @classmethod
-    def limpiar_usuario(cls, valor):
-        if isinstance(valor, str):
-            return valor.strip()
-        return valor
-
-    @field_validator("correo", mode="before")
-    @classmethod
-    def normalizar_correo(cls, valor):
-        if isinstance(valor, str):
-            return valor.strip().lower()
-        return valor
-
-    @model_validator(mode="after")
-    def un_solo_identificador(self):                                    # Debe venir usuario o correo, pero no los dos
-        if (self.usuario is None) == (self.correo is None):
-            raise ValueError("Indica el nombre de usuario o el correo, solo uno")
-        return self
 
 
 class UsuarioConsultaCorreo(CorreoBase):
     pass
+
+
+class UsuarioPerfilActualizar(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    usuario: str = Field(
+        ..., min_length=3, max_length=30, pattern=r"^[A-Za-z0-9._-]+$"
+    )
+    contrasena_actual: str = Field(..., min_length=1, max_length=128)
+
+    @field_validator("usuario", mode="before")
+    @classmethod
+    def limpiar_usuario(cls, valor):
+        return valor.strip() if isinstance(valor, str) else valor
 
 
 class UsuarioListado(BaseModel):
@@ -140,9 +107,6 @@ class UsuarioResponse(BaseModel):
 
 class LoginRespuesta(BaseModel):
 
-    id_pub: int
-    usuario: str
-    nombre: str
-    apellido: str
-    correo: str
-    contra_cambiada: int
+    mensaje: str
+    CorreoElectronico: str
+    usuario: UsuarioResponse

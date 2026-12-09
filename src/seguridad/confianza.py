@@ -5,7 +5,7 @@ from cryptography.exceptions import InvalidTag
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError, InvalidHashError
 from redis.exceptions import RedisError
-from seguridad.cifrado import config
+from config import config
 from seguridad.sesiones import RepositorioSesiones
 from seguridad.cifrado import ProtectorLlaves, contexto_identidad, decodificar
 from .almacen_llaves import AlmacenLlaves
@@ -47,6 +47,11 @@ class Confianza:
             raise
 
     def resellar(self, entidad, llave):
+        """Cifra de nuevo la MISMA llave con el sello de los datos actuales (no confirma la transacción).
+
+        Todo cambio a un dato sellado debe: abrir la llave (Confianza.llave) con el estado anterior, cambiar
+        el dato y llamar a resellar antes del commit. Se recompone la identidad desde SQL para sellar
+        exactamente lo que quedará guardado."""
         self.db.flush()
         actual = RepositorioIdentidades(self.db).componer(entidad.tipo, entidad.fila)
         if actual is None:

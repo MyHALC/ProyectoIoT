@@ -38,8 +38,13 @@ class Administrador(Base):
         nullable=False,
         server_default=text("CURRENT_TIMESTAMP")
     )
+
     es_master: Mapped[int] = mapped_column(
-        TINYINT(1),
-        nullable=False,
-        server_default=text("0")
+        TINYINT(1), nullable=False, server_default=text("0")
+    )
+
+    foto_perfil: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        default=None
     )

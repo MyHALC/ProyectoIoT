@@ -10,16 +10,19 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from pydantic import ValidationError
-from seguridad.cifrado import config
+from config import config
 from db.comprobaciones import comprobar_redis, error_mariadb
 from db.sql import obtener_engine
 from db.mysql.esquema import EsquemaIoT2
-from db.mysql.models import Administrador, Contrasena, Correo, DispositivoRegistrado, DispositivoSeguridad, Instalacion, AplicacionSeguridad
+from db.mysql.models import (
+    Administrador, AplicacionRegistrada, AplicacionSeguridad, Contrasena, Correo,
+    DispositivoRegistrado, DispositivoSeguridad, Instalacion
+)
 from db.mysql.repositorio import RepositorioIdentidades
 from seguridad.cifrado import ProtectorLlaves, contexto_identidad
-from seguridad.emision import Emision
 from seguridad.almacen_llaves import AlmacenLlaves
 from seguridad.confianza import Confianza, Contrasenas
+from seguridad.emision import Emision
 from seguridad.protocolo import Protocolo
 from herramientas.comun import Consola
 
@@ -32,6 +35,8 @@ class Despliegue:
         for tabla in (Contrasena, DispositivoSeguridad, AplicacionSeguridad):
             consulta = select(func.count()).select_from(tabla)
             consulta = consulta.where(tabla.llave_hmac_cifrada.is_not(None))
+            if tabla is AplicacionSeguridad:
+                consulta = consulta.where(tabla.llave_hmac_cifrada != '')
             guardadas += db.scalar(consulta)
 
         if not config.maestra:
@@ -94,7 +99,7 @@ class Despliegue:
     def _crear_master(self, db, datos=None):
         """Instalación nueva: pide los datos y  prepara la llave y crea la cuenta."""
         if datos is None:
-            datos = Consola.datos_persona(con_contrasena=True)
+            datos = Consola.datos_persona()
 
         if not config.maestra:
             config.maestra = Protocolo.base64(secrets.token_bytes(32))
@@ -102,9 +107,9 @@ class Despliegue:
 
         repo = RepositorioIdentidades(db)
         contrasena_protegida = Contrasenas.guardar(datos.contrasena)
-        # Emisión de la RoT: solo el despliegue emite es_master = 1 (entra dentro del sello).
-        admin = repo.crear_persona('administrador', datos, contrasena_protegida,
-                                   Emision(db).persona('administrador', datos, es_master=1))
+        emitidos = Emision(db).persona('administrador', datos, es_master=1)
+        admin = repo.crear_persona('administrador', datos, contrasena_protegida, emitidos)
+        admin.fila.es_master = 1
         db.add(Instalacion(id_install=1, instalacion_asegurada=1, id_priv_admin_master=admin.id_priv))
         Confianza(db).establecer(admin, despliegue=True)
         print('Administrador máster creado y vinculado. Identificador público:', admin.id_pub)
@@ -127,7 +132,7 @@ class Despliegue:
             print('Operación cancelada. No se modificaron los datos.')
             return None
         print('Se reemplazará solo al máster. Las otras cuentas, dispositivos y la llave maestra se conservan.')
-        datos = Consola.datos_persona(con_contrasena=True)
+        datos = Consola.datos_persona()
         if input('Escribe REEMPLAZAR para confirmar el nuevo administrador máster: ').strip() != 'REEMPLAZAR':
             print('Operación cancelada. No se modificaron los datos.')
             return None
@@ -144,27 +149,32 @@ class Despliegue:
             db.execute(delete(Contrasena).where(Contrasena.id_priv_admin == master.id_priv))
             repo = RepositorioIdentidades(db)
             contrasena_protegida = Contrasenas.guardar(datos.contrasena)
-            nuevo = repo.crear_persona('administrador', datos, contrasena_protegida,
-                                       Emision(db).persona('administrador', datos, es_master=1))
+            emitidos = Emision(db).persona('administrador', datos, es_master=1)
+            nuevo = repo.crear_persona('administrador', datos, contrasena_protegida, emitidos)
+            nuevo.fila.es_master = 1
             instalacion = db.get(Instalacion, 1)
             instalacion.id_priv_admin_master = nuevo.id_priv
             instalacion.instalacion_asegurada = 1
             db.flush()
-            # Los dispositivos y aplicaciones siguen registrados al máster que administra la instalación.
-            # El administrador que los registró está SELLADO en su llave: se abren con el estado anterior
-            # (aunque estén revocadas) y se vuelven a sellar después del cambio.
-            protector = ProtectorLlaves(config.maestra)
-            por_resellar = [(e, protector.abrir(e.llave, contexto_identidad(e)))
-                            for tipo in ('dispositivo', 'aplicacion') for e in repo.listar(tipo) if e.llave]
+            # Conserva las llaves de entidades cuyo sello incluye al administrador que las registró.
+            repo_actual = RepositorioIdentidades(db)
+            llaves_entidades = [
+                (tipo, entidad.id_pub, Confianza.llave(entidad))
+                for tipo in ('dispositivo', 'aplicacion')
+                for entidad in repo_actual.listar(tipo)
+                if entidad.registrado_por == master.id_priv
+            ]
+            # Los dispositivos siguen registrados al máster que administra la instalación.
             db.execute(update(DispositivoRegistrado).where(DispositivoRegistrado.id_priv_admin == master.id_priv)
                        .values(id_priv_admin=nuevo.id_priv))
-            from db.mysql.models import AplicacionRegistrada
             db.execute(update(AplicacionRegistrada).where(AplicacionRegistrada.id_priv_admin == master.id_priv)
                        .values(id_priv_admin=nuevo.id_priv))
             db.delete(master.fila)
             db.flush()
-            for entidad, llave in por_resellar:
-                Confianza(db).resellar(entidad, llave)
+            repo_actual = RepositorioIdentidades(db)
+            for tipo, id_pub, llave in llaves_entidades:
+                entidad_actual = repo_actual.por_id(tipo, id_pub)
+                Confianza(db).resellar(entidad_actual, llave)
             Confianza(db).establecer(nuevo, despliegue=True)
         except BaseException:
             # rollback recupera SQL; las copias recuperan sus archivos locales.

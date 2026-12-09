@@ -8,10 +8,10 @@ from .dispositivo import Dispositivo
 from .dispositivo_info import DispositivoInfo
 from .dispositivo_seguridad import DispositivoSeguridad
 from .dispositivo_registrado import DispositivoRegistrado
+from .usuario_dispositivo import UsuarioDispositivo
 
 from .correo import Correo
 from .contrasena import Contrasena
-
 from .instalacion import Instalacion
 
 from .aplicacion import Aplicacion

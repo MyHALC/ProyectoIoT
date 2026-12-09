@@ -29,10 +29,8 @@ class LoginBase(ModeloEstricto):
     servidor: str
     id_cliente: int = Field(ge=1, le=4294967295)
     tipo: Tipo
-    # Solo aplicaciones presentan el código del proceso externo.
-    codigo_verificacion: str | None = Field(default=None, min_length=1, max_length=256)
-    id_app: str | None = Field(default=None, max_length=128)
     contrasena: str | None = Field(default=None, min_length=1, max_length=128)
+    codigo_verificacion: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class LoginReto(LoginBase):

@@ -1,4 +1,17 @@
+"""Sello de datos: resumen de los datos de alta de una entidad.
 
+El resumen entra en el contexto autenticado (AAD) con el que la llave de identidad se cifra con
+LLAVE_MAESTRA (ver seguridad.cifrado.contexto_identidad). Se recalcula con los datos que hay AHORA en
+MariaDB cada vez que se abre la llave: si alguien cambió un dato sellado directo en la base, el resumen
+cambia, AES-GCM no valida y la entidad pierde la confianza.
+
+Datos sellados por entidad:
+  usuario / administrador : usuario, correo, nombre, apellido, hash de la contraseña, contra_cambiada
+                            (administrador además es_master)
+  dispositivo             : nombre, tipo_disp, administrador que lo registró
+  aplicacion              : nombre, tipo_app, origen_cors, administrador que la registró
+No se sellan: activo (cambia al revocar/activar) ni fecha_registro.
+"""
 import hashlib
 import json
 
@@ -6,6 +19,7 @@ VERSION = 'v2'
 
 
 def datos_sellados(entidad):
+    """Lista canónica (orden fijo) de los datos que quedan sellados."""
     f, i, s = entidad.fila, entidad.info, entidad.seguridad
     if entidad.tipo == 'dispositivo':
         campos = [i.nombre, i.tipo_disp, entidad.registrado_por]

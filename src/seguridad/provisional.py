@@ -1,6 +1,7 @@
 """Generador de contraseñas provisionales (alta de usuarios y administradores)."""
 import secrets
 
+# Sin caracteres ambiguos (0/O, 1/l/I): la contraseña se copia desde un correo.
 _MAYUSCULAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
 _MINUSCULAS = 'abcdefghijkmnopqrstuvwxyz'
 _DIGITOS = '23456789'

@@ -1,4 +1,12 @@
+"""Emisión de identidad: la parte de la raíz de confianza que llena los campos que NO vienen en el registro.
 
+Quien registra solo declara sus datos (nombre, apellido, correo y usuario; nombre y tipo de un
+dispositivo; nombre, tipo y origen de una aplicación). Todo lo demás lo decide este proceso y nunca se
+acepta de la petición: identificadores privado y público, activo = 0
+(se activa al establecer la confianza), contra_cambiada = 0 y es_master (0 salvo el despliegue).
+La llave de identidad y su sello los agrega después Confianza.establecer.
+Las aplicaciones se emiten igual que los dispositivos.
+"""
 from db.mysql.models import Aplicacion, Dispositivo
 from db.mysql.repositorio import RepositorioIdentidades
 

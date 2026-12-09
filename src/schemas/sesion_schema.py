@@ -10,13 +10,20 @@ class PeticionSesion(BaseModel):
     # Operación solicitada; el contador creciente detecta reenvíos sin guardar cada ID.
     # Limita los nombres de acción; el controlador comprueba sus permisos.
     accion: Literal['perfil', 'usuarios', 'eco', 'salir', 'sesion_actual',
-                    'registrar_dispositivo', 'registrar_administrador', 'registrar_usuario',
+                    'registrar_dispositivo', 'registrar_administrador',
                     'dispositivos', 'registrar_lectura', 'ultima_lectura',
                     'consultar_instalacion', 'actualizar_instalacion', 'administradores',
                     'perfil_administrador', 'actualizar_perfil', 'estado_administrador',
                     'contrasena_inicial', 'cambiar_contrasena', 'usuario_por_correo',
-                    'administrador_por_correo', 'dispositivo_por_id', 'dispositivos_por_admin', 'registrar_aplicacion',
-                    'aplicaciones', 'aplicacion_por_id', 'actualizar_aplicacion', 'estado_aplicacion']
+                    'administrador_por_correo', 'dispositivo_por_id', 'dispositivos_por_admin',
+                    'registrar_usuario', 'estado_usuario', 'estado_dispositivo',
+                    'subir_foto', 'eliminar_foto', 'obtener_foto', 'registrar_aplicacion',
+                    'actualizar_perfil_usuario', 'consumo_info_disp', 'perfil_usuario',
+                    'contrasena_usuario', 'cambiar_foto_usuario', 'borrar_foto_usuario',
+                    'cambiar_foto_administrador', 'borrar_foto_administrador',
+                    'sesion_usuario', 'cerrar_sesion_usuario', 'monitorear_dispositivos_usuario',
+                    'actualizar_dispositivo', 'historial_lecturas', 'resumen_lecturas',
+                    'alertas_lecturas', 'consumo_lecturas']
     # Recibe los parámetros particulares de la operación.
     datos: dict = Field(default_factory=dict)
     # Número creciente que Redis compara con el último aceptado para esta sesión.

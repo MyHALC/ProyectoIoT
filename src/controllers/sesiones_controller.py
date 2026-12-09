@@ -16,6 +16,8 @@ from seguridad.protocolo import Protocolo
 # Valida el contenido de la petición después de descifrarlo.
 from schemas.sesion_schema import PeticionSesion
 from schemas.identidad import RegistroDispositivo, RegistroPersona
+from schemas.aplicacion_schema import RegistroAplicacion
+from controllers.registro_controller import RegistroEntidades
 from schemas.administrador_schema import (AdministradorListado, AdministradorActivoSolicitud,
     AdministradorPerfilActualizar, AdministradorContrasenaInicial, AdministradorContrasenaPerfil)
 from schemas.instalacion_schema import InstalacionActualizar
@@ -53,7 +55,7 @@ class SesionesController:
         # Su SHA-256 viaja dentro de la petición cifrada y se comprueba antes de usarlo.
         self.archivo = archivo
 
-    def procesar_peticion(self, paquete, db, accion_requerida=None, id_requerido=None, id_cookie=None, response=None):
+    def procesar_peticion(self, paquete, db, accion_requerida=None, id_requerido=None, id_cookie=None, response=None, tipo_requerido=None):
         # La cookie del ZIP, si se envía, debe coincidir con el paquete cifrado.
         if id_cookie and id_cookie != paquete.id_sesion:
             raise HTTPException(401, detail='Los identificadores de sesión no coinciden.')
@@ -66,6 +68,8 @@ class SesionesController:
             raise HTTPException(401, detail='Sesión inválida o vencida.')
         # Reconstruye la petición y obtiene la identidad asociada antes de operar.
         entidad, peticion, epoca = self._reconstruir_peticion(paquete, sesion, db, accion_requerida)
+        if tipo_requerido is not None and entidad.tipo != tipo_requerido:
+            raise HTTPException(403, detail='La sesión no tiene el tipo de identidad requerido.')
         if id_requerido is not None and peticion.datos.get('id_pub') != id_requerido:
             raise HTTPException(401, detail='El identificador no corresponde al endpoint.')
 
@@ -257,18 +261,17 @@ class SesionesController:
         if accion == 'dispositivos':
             return True, DispositivosController().listar(db)
         if accion == 'registrar_dispositivo':
-            # Valida los datos del alta antes de llamar al controlador existente.
             registro = RegistroDispositivo.model_validate(datos)
-            return True, DispositivosController().registrar(registro, db, entidad)
+            return True, RegistroEntidades.dispositivo(registro, db, entidad)
         if accion == 'registrar_usuario':
-            # Alta hecha por un administrador: la cuenta queda vinculada, activa y se envía el correo.
-            return True, UsuariosController().registrar(RegistroPersona.model_validate(datos), db, entidad)
+            registro = RegistroPersona.model_validate(datos)
+            return True, RegistroEntidades.persona('usuario', registro, db, entidad)
+        if accion == 'registrar_administrador':
+            registro = RegistroPersona.model_validate(datos)
+            return True, RegistroEntidades.persona('administrador', registro, db, entidad)
         if accion == 'registrar_aplicacion':
-            if entidad.tipo != 'administrador':
-                return False, 'Operación no autorizada.'
-            from .aplicaciones_controller import AplicacionesController
-            from schemas.identidad import RegistroAplicacion
-            return True, AplicacionesController().registrar(RegistroAplicacion.model_validate(datos), db, entidad)
+            registro = RegistroAplicacion.model_validate(datos)
+            return True, RegistroEntidades.aplicacion(registro, db, entidad)
         if accion == 'estado_usuario':
             cambio = AdministradorActivoSolicitud.model_validate(datos)
             return True, UsuariosController().cambiar_estado(cambio.id_pub, cambio.activo, db, entidad)

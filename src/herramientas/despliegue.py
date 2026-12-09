@@ -22,6 +22,7 @@ from db.mysql.repositorio import RepositorioIdentidades
 from seguridad.cifrado import ProtectorLlaves, contexto_identidad
 from seguridad.almacen_llaves import AlmacenLlaves
 from seguridad.confianza import Confianza, Contrasenas
+from seguridad.emision import Emision
 from seguridad.protocolo import Protocolo
 from herramientas.comun import Consola
 
@@ -106,7 +107,8 @@ class Despliegue:
 
         repo = RepositorioIdentidades(db)
         contrasena_protegida = Contrasenas.guardar(datos.contrasena)
-        admin = repo.crear_persona('administrador', datos, contrasena_protegida)
+        emitidos = Emision(db).persona('administrador', datos, es_master=1)
+        admin = repo.crear_persona('administrador', datos, contrasena_protegida, emitidos)
         admin.fila.es_master = 1
         db.add(Instalacion(id_install=1, instalacion_asegurada=1, id_priv_admin_master=admin.id_priv))
         Confianza(db).establecer(admin, despliegue=True)
@@ -147,12 +149,21 @@ class Despliegue:
             db.execute(delete(Contrasena).where(Contrasena.id_priv_admin == master.id_priv))
             repo = RepositorioIdentidades(db)
             contrasena_protegida = Contrasenas.guardar(datos.contrasena)
-            nuevo = repo.crear_persona('administrador', datos, contrasena_protegida)
+            emitidos = Emision(db).persona('administrador', datos, es_master=1)
+            nuevo = repo.crear_persona('administrador', datos, contrasena_protegida, emitidos)
             nuevo.fila.es_master = 1
             instalacion = db.get(Instalacion, 1)
             instalacion.id_priv_admin_master = nuevo.id_priv
             instalacion.instalacion_asegurada = 1
             db.flush()
+            # Conserva las llaves de entidades cuyo sello incluye al administrador que las registró.
+            repo_actual = RepositorioIdentidades(db)
+            llaves_entidades = [
+                (tipo, entidad.id_pub, Confianza.llave(entidad))
+                for tipo in ('dispositivo', 'aplicacion')
+                for entidad in repo_actual.listar(tipo)
+                if entidad.registrado_por == master.id_priv
+            ]
             # Los dispositivos siguen registrados al máster que administra la instalación.
             db.execute(update(DispositivoRegistrado).where(DispositivoRegistrado.id_priv_admin == master.id_priv)
                        .values(id_priv_admin=nuevo.id_priv))
@@ -160,6 +171,10 @@ class Despliegue:
                        .values(id_priv_admin=nuevo.id_priv))
             db.delete(master.fila)
             db.flush()
+            repo_actual = RepositorioIdentidades(db)
+            for tipo, id_pub, llave in llaves_entidades:
+                entidad_actual = repo_actual.por_id(tipo, id_pub)
+                Confianza(db).resellar(entidad_actual, llave)
             Confianza(db).establecer(nuevo, despliegue=True)
         except BaseException:
             # rollback recupera SQL; las copias recuperan sus archivos locales.

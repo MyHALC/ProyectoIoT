@@ -1,5 +1,7 @@
+import base64
 import hmac
 import secrets
+from cryptography.exceptions import InvalidTag
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError, InvalidHashError
 from redis.exceptions import RedisError
@@ -7,6 +9,7 @@ from config import config
 from seguridad.sesiones import RepositorioSesiones
 from seguridad.cifrado import ProtectorLlaves, contexto_identidad, decodificar
 from .almacen_llaves import AlmacenLlaves
+from db.mysql.repositorio import RepositorioIdentidades
 from .auditoria import Auditoria
 from .protocolo import Protocolo
 
@@ -36,7 +39,25 @@ class Confianza:
     def llave(entidad):
         if entidad is None or not entidad.fila.activo or not entidad.llave:
             raise ValueError('La identidad no tiene confianza vigente.')
-        return ProtectorLlaves(config.maestra).abrir(entidad.llave, contexto_identidad(entidad))
+        try:
+            return ProtectorLlaves(config.maestra).abrir(entidad.llave, contexto_identidad(entidad))
+        except InvalidTag:
+            # Los datos sellados ya no coinciden con los de alta (o la llave fue alterada).
+            Auditoria.registrar('identidad_no_verificable', tipo=entidad.tipo, id_cliente=entidad.id_pub)
+            raise
+
+    def resellar(self, entidad, llave):
+        """Cifra de nuevo la MISMA llave con el sello de los datos actuales (no confirma la transacción).
+
+        Todo cambio a un dato sellado debe: abrir la llave (Confianza.llave) con el estado anterior, cambiar
+        el dato y llamar a resellar antes del commit. Se recompone la identidad desde SQL para sellar
+        exactamente lo que quedará guardado."""
+        self.db.flush()
+        actual = RepositorioIdentidades(self.db).componer(entidad.tipo, entidad.fila)
+        if actual is None:
+            raise ValueError('La identidad quedó incompleta; no se puede sellar.')
+        actual.seguridad.llave_hmac_cifrada = ProtectorLlaves(config.maestra).proteger(
+            llave, contexto_identidad(actual))
 
     @staticmethod
     def invalidar(entidad):
@@ -46,17 +67,16 @@ class Confianza:
             # La próxima petición vuelve a comprobar la llave y el estado en SQL.
             Auditoria.registrar('redis_invalidacion_pendiente', tipo=entidad.tipo, id_cliente=entidad.id_pub)
 
-    def establecer(self, entidad, responsable=None, *, despliegue=False, llave=None):
+    def establecer(self, entidad, responsable=None, *, despliegue=False, llave=None, antes_de_confirmar=None):
         if despliegue:
             if entidad.tipo != 'administrador' or responsable is not None:
                 raise ValueError('El despliegue solo establece al primer administrador.')
         else:
             if responsable is None or responsable.tipo != 'administrador':
                 raise ValueError('Se requiere un administrador autorizado.')
-            if entidad.tipo == 'aplicacion':
-                from controllers.administradores_controller import AdministradoresController
-                AdministradoresController.validar_master(responsable, self.db)
             self.llave(responsable)
+            if entidad.tipo in ('administrador', 'aplicacion') and not responsable.fila.es_master:
+                raise ValueError('Solo el máster puede vincular administradores o aplicaciones.')
         if entidad.fila not in self.db:
             raise ValueError('La identidad debe pertenecer a la sesión SQL actual.')
         llave = secrets.token_bytes(32) if llave is None else llave
@@ -76,6 +96,9 @@ class Confianza:
                             raise ValueError('No se pudo verificar la llave del cliente.')
                 entidad.seguridad.llave_hmac_cifrada = protegida
                 entidad.fila.activo = 1
+                if antes_de_confirmar is not None:
+                    # Paso final antes del commit (p. ej. enviar la contraseña provisional): si falla, todo se deshace.
+                    antes_de_confirmar()
                 self.db.commit()
         except BaseException:
             self.db.rollback()
@@ -84,15 +107,22 @@ class Confianza:
         Auditoria.registrar('confianza_establecida', tipo=entidad.tipo, id_cliente=entidad.id_pub,
                            responsable=responsable.id_pub if responsable else None)
 
+    @staticmethod
+    def preparar_llave(tipo, fila):
+        # Marcador para columnas que no admiten NULL. No abre nada: con el sello, la llave real solo se
+        # puede cifrar cuando existen los datos completos de la entidad (lo hace establecer()).
+        return base64.b64encode(secrets.token_bytes(60)).decode('ascii')
+
+
     def revocar(self, entidad, responsable):
         if responsable.tipo != 'administrador':
             raise ValueError('Se requiere un administrador autorizado.')
-        if entidad.tipo == 'aplicacion':
-            from controllers.administradores_controller import AdministradoresController
-            AdministradoresController.validar_master(responsable, self.db)
         self.llave(responsable)
+        if entidad.tipo in ('administrador', 'aplicacion') and not responsable.fila.es_master:
+            raise ValueError('Solo el máster puede revocar administradores o aplicaciones.')
         entidad.fila.activo = 0
-        entidad.seguridad.llave_hmac_cifrada = '' if entidad.tipo == 'aplicacion' else None
+        if entidad.tipo != 'aplicacion':
+            entidad.seguridad.llave_hmac_cifrada = None
         self.db.commit()
         self.invalidar(entidad)
         Auditoria.registrar('confianza_revocada', tipo=entidad.tipo, id_cliente=entidad.id_pub,

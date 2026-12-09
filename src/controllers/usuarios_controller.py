@@ -17,40 +17,12 @@ class UsuariosController:
     tipo = 'usuario'
 
     def registrar(self, datos, db, responsable=None):
-        if self.tipo == 'administrador' and (responsable is None or responsable.tipo != 'administrador'):
-            raise HTTPException(403, detail='Se requiere un administrador autorizado.')
-        with redis_client.lock(config.prefijo + 'altas-personas', timeout=30, blocking_timeout=5):
-            repo = RepositorioIdentidades(db)
-            # El login busca el alias en administradores y en usuarios: no puede repetirse entre ambos.
-            otro = 'usuario' if self.tipo == 'administrador' else 'administrador'
-            for alias in (datos.correo, datos.usuario):
-                if alias and (repo.buscar_persona(self.tipo, alias) or repo.buscar_persona(otro, alias)):
-                    campo = 'correo' if alias == datos.correo else 'nombre de usuario'
-                    raise HTTPException(409, detail=f'El {campo} "{alias}" ya pertenece a otra cuenta.')
-            try:
-                cuenta = repo.crear_persona(self.tipo, datos, Contrasenas.guardar(datos.contrasena))
-                if responsable:
-                    # Vincula la identidad (llave en el almacén del cliente) y la deja activa.
-                    Confianza(db).establecer(cuenta, responsable)
-                else:
-                    db.commit()
-                publica = cuenta.publica()
-            except IntegrityError as error:
-                db.rollback()
-                raise HTTPException(409, detail='No se pudo registrar: el correo o el nombre de usuario ya existen.') from error
-            except ValueError as error:
-                db.rollback()
-                # Mensajes del repositorio (correo/usuario repetido) o del almacén de identidades.
-                motivo = str(error) or 'revisa el correo y el nombre de usuario.'
-                if 'alias local' in motivo:
-                    motivo = ('ya existe una identidad guardada con ese correo o usuario en la carpeta '
-                              'IOT_CLIENTE_DIR. Usa otro o elimina ese archivo de identidad antiguo.')
-                raise HTTPException(409, detail=f'No se pudo registrar: {motivo}') from error
-        if responsable:
-            # El correo se envía después del commit: si falla, la cuenta ya existe y se informa.
-            publica['correo_enviado'] = Correo.enviar_bienvenida(
-                cuenta.correo, datos.nombre, cuenta.fila.usuario, datos.contrasena, self.tipo)
-        return publica
+        if responsable is None:
+            raise HTTPException(403, detail='El registro requiere un administrador autenticado.')
+        from controllers.registro_controller import RegistroEntidades
+        from schemas.identidad import RegistroPersona
+        registro = datos if isinstance(datos, RegistroPersona) else RegistroPersona.model_validate(datos)
+        return RegistroEntidades.persona(self.tipo, registro, db, responsable)
 
     @staticmethod
     def listar(db):
@@ -99,6 +71,7 @@ class UsuariosController:
                     entidad.alias(), {cambio.usuario, entidad.correo}, identidad
                 ):
                     entidad.fila.usuario = cambio.usuario
+                    Confianza(db).resellar(entidad, llave)
                     db.commit()
                 return entidad.publica()
             except HTTPException:
@@ -126,7 +99,9 @@ class UsuariosController:
                 raise HTTPException(401, detail='La contrasena actual es incorrecta.')
         if Contrasenas.comprobar(contrasena_nueva, credenciales.contrasena):
             raise HTTPException(400, detail='La contrasena nueva debe ser diferente.')
+        llave = Confianza.llave(entidad)
         credenciales.contrasena = Contrasenas.guardar(contrasena_nueva)
         credenciales.contra_cambiada = 1
+        Confianza(db).resellar(entidad, llave)
         db.commit()
         return {'mensaje': 'Contrasena actualizada correctamente.'}

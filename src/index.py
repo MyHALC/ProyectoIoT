@@ -18,7 +18,7 @@ from middleware.cors_frontend import configurar_cors, registrar_verificacion_fro
 from seguridad.cifrado import ProtectorLlaves
 from routes import usuarios_routes, administradores_routes, dispositivos_routes, sesiones_routes, registros_iot_routes
 from routes import instalacion_routes, perfil_routes, aplicaciones_routes
-from routes import consumo_disp_routes
+from routes import consumo_disp_routes, registro_routes
 from seguridad.auditoria import Auditoria
 
 
@@ -52,7 +52,8 @@ class Servidor:
                                 ('comunicacion', sesiones_routes.comunicacion), ('registros-iot', registros_iot_routes.router),
                                 ('instalacion', instalacion_routes.router), ('perfil', perfil_routes.router),
                                 ('aplicaciones', aplicaciones_routes.router),
-                                ('consumo_info_disp', consumo_disp_routes.router)):
+                                ('consumo_info_disp', consumo_disp_routes.router),
+                                ('admin/registro', registro_routes.router)):
             self.app.include_router(router, prefix='/api/' + prefijo, tags=[prefijo])
         registrar_verificacion_frontend(self.app)
         self.app.get('/api/autenticacion/configuracion/')(AutenticacionController.configuracion)
@@ -79,7 +80,8 @@ class Servidor:
 
     async def proteger(self, request, call_next):
         ruta = request.url.path
-        if request.method == 'POST' and ruta.endswith(('/reto/', '/login/', '/autenticar/', '/registro/')):
+        if request.method == 'POST' and (ruta.endswith(('/reto/', '/login/', '/autenticar/', '/registro/'))
+                                         or ruta.startswith('/api/admin/registro/')):
             if not self.limite.permitir(request.client.host if request.client else 'local'):
                 return JSONResponse(status_code=429, content={'detail': 'Demasiados intentos. Espera un minuto.'})
         respuesta = await call_next(request)

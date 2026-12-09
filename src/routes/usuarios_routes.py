@@ -14,9 +14,10 @@ autenticacion = AutenticacionController()
 usuarios = UsuariosController()
 
 
-@router.post('/registro/', status_code=201)
-def registrar(datos: RegistroPersona, db: Session = Depends(obtener_db)):
-    return usuarios.registrar(datos, db)
+@router.post('/registro/', status_code=403)
+def registro_publico_desactivado():
+    from fastapi import HTTPException
+    raise HTTPException(403, detail='El registro de usuarios requiere una sesión de administrador.')
 
 
 @router.post('/reto/')

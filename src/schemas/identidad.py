@@ -1,19 +1,29 @@
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from schemas.usuario_schema import CorreoBase, RegistroRequest
 
 
-class RegistroPersona(BaseModel):
+class RegistroPersona(CorreoBase):
+    # Datos que declara quien registra a un usuario o administrador (mismas reglas que RegistroRequest).
+    # NO hay contraseña: la emite la RoT como provisional y se entrega por el módulo de correo.
+    # Cualquier campo extra se rechaza.
     model_config = ConfigDict(extra='forbid')
-    nombre: str = Field(min_length=1, max_length=30)
-    apellido: str = Field(min_length=1, max_length=50)
-    usuario: str | None = Field(default=None, min_length=1, max_length=30)
-    correo: str = Field(min_length=5, max_length=254, pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-    contrasena: str = Field(min_length=4, max_length=128,
-                            validation_alias=AliasChoices('contrasena', 'contraseña'))
+    usuario: str = Field(..., min_length=3, max_length=30, pattern=r'^[A-Za-z0-9._-]+$')
+    nombre: str = Field(..., min_length=1, max_length=30)
+    apellido: str = Field(..., min_length=1, max_length=50)
 
-    @field_validator('nombre', 'apellido', 'usuario', 'correo', mode='before')
+    @field_validator('usuario', 'nombre', 'apellido', mode='before')
     @classmethod
-    def limpiar_datos_personales(cls, valor):
-        return valor.strip() if isinstance(valor, str) else valor
+    def limpiar_texto(cls, valor):
+        if isinstance(valor, str):
+            valor = valor.strip()
+            if not valor:
+                raise ValueError('El campo no puede estar vacío')
+        return valor
+
+
+class RegistroMaster(RegistroRequest):
+    # Solo el despliegue (primer administrador máster): ahí sí se declara la contraseña.
+    pass
 
 
 class RegistroDispositivo(BaseModel):

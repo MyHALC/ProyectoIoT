@@ -55,7 +55,8 @@ class SesionesController:
         # Su SHA-256 viaja dentro de la petición cifrada y se comprueba antes de usarlo.
         self.archivo = archivo
 
-    def procesar_peticion(self, paquete, db, accion_requerida=None, id_requerido=None, id_cookie=None, response=None, tipo_requerido=None):
+    def procesar_peticion(self, paquete, db, accion_requerida=None, id_requerido=None,
+                          id_cookie=None, response=None, tipo_requerido=None, tareas_respuesta=None):
         # La cookie del ZIP, si se envía, debe coincidir con el paquete cifrado.
         if id_cookie and id_cookie != paquete.id_sesion:
             raise HTTPException(401, detail='Los identificadores de sesión no coinciden.')
@@ -98,10 +99,15 @@ class SesionesController:
         respuesta = self._cifrar_respuesta(peticion, ok, resultado)
         if ok and peticion.accion in ('salir', 'cerrar_sesion_usuario', 'contrasena_inicial', 'cambiar_contrasena', 'contrasena_usuario'):
             # Borra la sesión después de cifrar la confirmación de salida.
-            repo.cerrar(paquete.id_sesion, sesion)
+            if peticion.accion == 'contrasena_usuario' and tareas_respuesta is not None:
+                tareas_respuesta.add_task(repo.cerrar, paquete.id_sesion, sesion)
+                tareas_respuesta.add_task(Auditoria.registrar, 'sesion_cerrada',
+                                          tipo=entidad.tipo, id_cliente=entidad.id_pub)
+            else:
+                repo.cerrar(paquete.id_sesion, sesion)
+                Auditoria.registrar('sesion_cerrada', tipo=entidad.tipo, id_cliente=entidad.id_pub)
             if response is not None:
                 response.delete_cookie(SESSION_COOKIE, path=COOKIE_PATH)
-            Auditoria.registrar('sesion_cerrada', tipo=entidad.tipo, id_cliente=entidad.id_pub)
         # Registra la acción atendida y si tuvo éxito.
         Auditoria.registrar('operacion', tipo=entidad.tipo, id_cliente=entidad.id_pub,
                            accion=peticion.accion, ok=ok)

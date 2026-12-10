@@ -83,7 +83,7 @@ def monitorear_dispositivos(datos: PeticionCifrada, db: Session = Depends(obtene
     )
 from schemas.perfil_usuario_schema import PeticionFotoCifrada
 from db.redis.session_repository import SESSION_COOKIE
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from sqlalchemy.orm import Session
 from controllers.autenticacion_controller import AutenticacionController
 from controllers.usuarios_controller import UsuariosController
@@ -142,9 +142,10 @@ def actualizar_perfil(datos: PeticionCifrada, request: Request, db: Session = De
 
 
 @router.post('/perfil/contrasena/', response_model=RespuestaCifrada)
-def cambiar_contrasena(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
+def cambiar_contrasena(datos: PeticionCifrada, background_tasks: BackgroundTasks,
+                       db: Session = Depends(obtener_db)):
     return sesiones_controller.procesar_peticion(
-        datos, db, 'contrasena_usuario', id_cookie=request.cookies.get(SESSION_COOKIE)
+        datos, db, 'contrasena_usuario', tareas_respuesta=background_tasks
     )
 
 

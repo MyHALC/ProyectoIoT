@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from controllers.sesiones_controller import SesionesController
-from db.mysql.connection import obtener_db
+from db.sql import obtener_db
 from db.redis.session_repository import SESSION_COOKIE
 from schemas.cifrado_schema import PeticionCifrada, RespuestaCifrada
 

@@ -4,7 +4,7 @@ from sqlalchemy import and_, or_, select
 from .models import (Usuario, UsuarioNombre, Administrador, AdministradorNombre, Correo,
                      Contrasena, Dispositivo, DispositivoInfo, DispositivoSeguridad,
                      DispositivoRegistrado, Aplicacion, AplicacionInfo, AplicacionSeguridad,
-                     AplicacionRegistrada)
+                     AplicacionRegistrada, UsuarioDispositivo)
 
 SIN_PERSONA = ('dispositivo', 'aplicacion')
 
@@ -144,14 +144,27 @@ class RepositorioIdentidades:
         return usuario
 
     def crear_dispositivo(self, datos, admin, emitidos):
+        # Si se solicita una asignación, validar al usuario antes de insertar el dispositivo.
+        propietario = None
+        if datos.id_pub_usuario is not None:
+            propietario = self.por_id('usuario', datos.id_pub_usuario)
+            if propietario is None or not propietario.fila.activo:
+                raise ValueError('El usuario indicado no existe o no está activo.')
+
         privado, publico = emitidos['id_priv'], emitidos['id_pub']
         fila = Dispositivo(id_priv=privado, id_pub=publico, activo=emitidos['activo'])
         self.db.add(fila)
         self.db.flush()
         info = DispositivoInfo(id_priv=privado, nombre=datos.nombre, tipo_disp=datos.tipo_disp)
         seguridad = DispositivoSeguridad(id_priv=privado, llave_hmac_cifrada=None)
-        relacion = DispositivoRegistrado(id_priv_admin=admin.id_priv, id_priv_dispositivo=privado)
-        self.db.add_all([info, seguridad, relacion])
+        relacion_admin = DispositivoRegistrado(id_priv_admin=admin.id_priv, id_priv_dispositivo=privado)
+        self.db.add_all([info, seguridad, relacion_admin])
+        if propietario is not None:
+            self.db.add(UsuarioDispositivo(
+                id_priv_usuario=propietario.id_priv,
+                id_priv_dispositivo=privado,
+                activo=1,
+            ))
         self.db.flush()
         return Identidad('dispositivo', fila, seguridad, info, registrado_por=admin.id_priv)
 

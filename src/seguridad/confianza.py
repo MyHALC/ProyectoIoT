@@ -46,6 +46,28 @@ class Confianza:
             Auditoria.registrar('identidad_no_verificable', tipo=entidad.tipo, id_cliente=entidad.id_pub)
             raise
 
+    @staticmethod
+    def llave_sellada(entidad):
+        """Abre la llave aunque la entidad esté inactiva para volver a sellar sus datos.
+
+        Devuelve None si la identidad todavía no tiene una llave real almacenada.
+        """
+        if entidad is None or not entidad.llave:
+            return None
+        if entidad.fila.activo:
+            return Confianza.llave(entidad)
+        try:
+            return ProtectorLlaves(config.maestra).abrir(
+                entidad.llave, contexto_identidad(entidad)
+            )
+        except InvalidTag:
+            Auditoria.registrar(
+                'identidad_no_verificable',
+                tipo=entidad.tipo,
+                id_cliente=entidad.id_pub,
+            )
+            raise
+
     def resellar(self, entidad, llave):
         """Cifra de nuevo la MISMA llave con el sello de los datos actuales (no confirma la transacción).
 

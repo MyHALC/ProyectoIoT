@@ -30,3 +30,5 @@ class RegistroDispositivo(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     nombre: str = Field(min_length=1, max_length=30)
     tipo_disp: str = Field(min_length=1, max_length=30)
+    # Asignación opcional al momento del registro; se usa el ID público del usuario.
+    id_pub_usuario: int | None = Field(default=None, ge=1, le=4294967295)

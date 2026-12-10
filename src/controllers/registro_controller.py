@@ -94,7 +94,7 @@ class RegistroEntidades:
         except (ValueError, IntegrityError, InvalidTag) as error:
             RegistroEntidades._cerrar_con_error(db, error, 'No se pudo registrar el dispositivo.')
         Auditoria.registrar('entidad_registrada', tipo='dispositivo', id_cliente=entidad.id_pub, responsable=responsable.id_pub)
-        return entidad.publica()
+        return {**entidad.publica(), 'id_pub_usuario': datos.id_pub_usuario}
 
     @staticmethod
     def aplicacion(datos, db, responsable):

@@ -68,6 +68,12 @@ class SesionesController:
             raise HTTPException(401, detail='Sesión inválida o vencida.')
         # Reconstruye la petición y obtiene la identidad asociada antes de operar.
         entidad, peticion, epoca = self._reconstruir_peticion(paquete, sesion, db, accion_requerida)
+        # El registro de entidades solo se acepta desde los endpoints dedicados.
+        if peticion.accion in {
+            'registrar_usuario', 'registrar_administrador',
+            'registrar_dispositivo', 'registrar_aplicacion',
+        } and accion_requerida is None:
+            raise HTTPException(403, detail='Esta operación solo se permite en su endpoint dedicado.')
         if tipo_requerido is not None and entidad.tipo != tipo_requerido:
             raise HTTPException(403, detail='La sesión no tiene el tipo de identidad requerido.')
         if id_requerido is not None and peticion.datos.get('id_pub') != id_requerido:
@@ -90,7 +96,7 @@ class SesionesController:
             ok, resultado = False, 'Los datos de la operación no son válidos.'
         # Prepara la respuesta cifrada mientras la llave sigue en Redis.
         respuesta = self._cifrar_respuesta(peticion, ok, resultado)
-        if ok and peticion.accion in ('salir', 'cerrar_sesion_usuario'):
+        if ok and peticion.accion in ('salir', 'cerrar_sesion_usuario', 'contrasena_inicial', 'cambiar_contrasena', 'contrasena_usuario'):
             # Borra la sesión después de cifrar la confirmación de salida.
             repo.cerrar(paquete.id_sesion, sesion)
             if response is not None:
@@ -151,6 +157,25 @@ class SesionesController:
         # Delega las acciones existentes y conserva sus permisos.
         # Lee la acción y los datos que ya superaron la validación.
         accion, datos = peticion.accion, peticion.datos
+        # La contraseña provisional limita la sesión al cambio inicial, perfil y salida.
+        accion_validada = accion
+        if entidad.tipo == 'usuario':
+            accion_validada = {
+                'perfil_usuario': 'perfil',
+                'contrasena_usuario': 'cambiar_contrasena',
+                'cambiar_foto_usuario': 'subir_foto',
+                'borrar_foto_usuario': 'eliminar_foto',
+                'sesion_usuario': 'sesion_actual',
+                'cerrar_sesion_usuario': 'salir',
+                'monitorear_dispositivos_usuario': 'consumo_info_disp',
+            }.get(accion, accion)
+        if (entidad.tipo in ('usuario', 'administrador')
+                and entidad.seguridad.contra_cambiada == 0
+                and accion_validada not in {
+                    'contrasena_inicial',
+                    'salir', 'perfil', 'sesion_actual',
+                }):
+            return False, 'Debes cambiar tu contraseña provisional antes de continuar.'
         # Entrada exclusiva del perfil de usuario, preparada para conectar su función de contraseña.
         if accion == 'contrasena_usuario' and entidad.tipo == 'usuario':
             return True, UsuariosController().cambiar_contrasena_perfil(datos, db, entidad)

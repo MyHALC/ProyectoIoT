@@ -78,13 +78,15 @@ class UsuariosController:
                     for campo in ('nombre', 'apellido'):
                         if campo in campos:
                             setattr(entidad.info, campo, campos[campo])
-                    entidad.fila.usuario = cambio.usuario
                     Confianza(db).resellar(entidad, llave)
                     db.commit()
                 return repo.por_id('usuario', entidad.id_pub).publica()
             except HTTPException:
                 db.rollback()
                 raise
+            except InvalidTag:
+                db.rollback()
+                raise HTTPException(401, detail='La identidad no se pudo verificar.') from None
             except IntegrityError as error:
                 db.rollback()
                 raise HTTPException(409, detail='El nombre de usuario ya está registrado.') from error
@@ -103,20 +105,12 @@ class UsuariosController:
                                       provisional=False, contrasena_actual=cambio.contrasena_actual)
 
     def cambiar_contrasena(self, contrasena_nueva, db, entidad, *, provisional, contrasena_actual=None):
-        credenciales = db.scalar(select(Contrasena).where(
-            *RepositorioIdentidades.propietario(Contrasena, entidad.tipo, entidad.id_priv)).with_for_update())
-        if provisional and credenciales.contra_cambiada != 0:
-            raise HTTPException(409, detail='La contrasena provisional ya fue cambiada.')
-        if not provisional:
-            if credenciales.contra_cambiada != 1:
-                raise HTTPException(409, detail='Primero cambia la contrasena provisional.')
-            if not Contrasenas.comprobar(contrasena_actual, credenciales.contrasena):
-                raise HTTPException(401, detail='La contrasena actual es incorrecta.')
-        if Contrasenas.comprobar(contrasena_nueva, credenciales.contrasena):
-            raise HTTPException(400, detail='La contrasena nueva debe ser diferente.')
-        llave = Confianza.llave(entidad)
-        credenciales.contrasena = Contrasenas.guardar(contrasena_nueva)
-        credenciales.contra_cambiada = 1
-        Confianza(db).resellar(entidad, llave)
-        db.commit()
-        return {'mensaje': 'Contrasena actualizada correctamente.'}
+        # Centraliza el cambio de contraseña en el controlador dedicado y vuelve a sellar la llave.
+        from controllers.contrasenas_controller import ContrasenasController
+        return ContrasenasController.cambiar(
+            contrasena_nueva,
+            db,
+            entidad,
+            provisional=provisional,
+            contrasena_actual=contrasena_actual,
+        )

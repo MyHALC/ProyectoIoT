@@ -1,15 +1,15 @@
 import base64
 import hmac
 import secrets
-from argon2 import PasswordHasher
 from cryptography.exceptions import InvalidTag
+from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError, InvalidHashError
 from redis.exceptions import RedisError
 from config import config
-from db.mysql.repositorio import RepositorioIdentidades
 from seguridad.sesiones import RepositorioSesiones
 from seguridad.cifrado import ProtectorLlaves, contexto_identidad, decodificar
 from .almacen_llaves import AlmacenLlaves
+from db.mysql.repositorio import RepositorioIdentidades
 from .auditoria import Auditoria
 from .protocolo import Protocolo
 
@@ -48,17 +48,24 @@ class Confianza:
 
     @staticmethod
     def llave_sellada(entidad):
-        """Abre la llave aunque la entidad esté inactiva (para re-sellar al editar sus datos).
+        """Abre la llave aunque la entidad esté inactiva para volver a sellar sus datos.
 
-        Devuelve None si la entidad todavía no tiene llave real (se sellará en establecer())."""
+        Devuelve None si la identidad todavía no tiene una llave real almacenada.
+        """
         if entidad is None or not entidad.llave:
             return None
         if entidad.fila.activo:
             return Confianza.llave(entidad)
         try:
-            return ProtectorLlaves(config.maestra).abrir(entidad.llave, contexto_identidad(entidad))
+            return ProtectorLlaves(config.maestra).abrir(
+                entidad.llave, contexto_identidad(entidad)
+            )
         except InvalidTag:
-            Auditoria.registrar('identidad_no_verificable', tipo=entidad.tipo, id_cliente=entidad.id_pub)
+            Auditoria.registrar(
+                'identidad_no_verificable',
+                tipo=entidad.tipo,
+                id_cliente=entidad.id_pub,
+            )
             raise
 
     def resellar(self, entidad, llave):
@@ -127,6 +134,7 @@ class Confianza:
         # Marcador para columnas que no admiten NULL. No abre nada: con el sello, la llave real solo se
         # puede cifrar cuando existen los datos completos de la entidad (lo hace establecer()).
         return base64.b64encode(secrets.token_bytes(60)).decode('ascii')
+
 
     def revocar(self, entidad, responsable):
         if responsable.tipo != 'administrador':

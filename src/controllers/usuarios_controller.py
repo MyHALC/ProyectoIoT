@@ -1,24 +1,28 @@
 from fastapi import HTTPException
 from cryptography.exceptions import InvalidTag
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from config import config
+from db.mysql.models import Contrasena
 from db.mysql.repositorio import RepositorioIdentidades
 from db.redis.connection import redis_client
 from seguridad.confianza import Confianza, Contrasenas
 from seguridad.almacen_llaves import AlmacenLlaves
 from seguridad.protocolo import Protocolo
 from schemas.usuario_schema import UsuarioPerfilActualizar
-from .registro_controller import RegistroEntidades
-from .contrasenas_controller import ContrasenasController
+from servicios.correo import Correo
 
 
 class UsuariosController:
     tipo = 'usuario'
 
     def registrar(self, datos, db, responsable=None):
-        # Alta con la RoT: solo la hace un administrador con sesión; los ids los emite el servidor
-        # (seguridad.emision) y la contraseña provisional se entrega por correo (utils.correo).
-        return RegistroEntidades.persona(self.tipo, datos, db, responsable)
+        if responsable is None:
+            raise HTTPException(403, detail='El registro requiere un administrador autenticado.')
+        from controllers.registro_controller import RegistroEntidades
+        from schemas.identidad import RegistroPersona
+        registro = datos if isinstance(datos, RegistroPersona) else RegistroPersona.model_validate(datos)
+        return RegistroEntidades.persona(self.tipo, registro, db, responsable)
 
     @staticmethod
     def listar(db):
@@ -74,7 +78,6 @@ class UsuariosController:
                     for campo in ('nombre', 'apellido'):
                         if campo in campos:
                             setattr(entidad.info, campo, campos[campo])
-                    # Usuario, nombre y apellido están sellados: se vuelve a sellar la misma llave antes del commit.
                     Confianza(db).resellar(entidad, llave)
                     db.commit()
                 return repo.por_id('usuario', entidad.id_pub).publica()
@@ -102,7 +105,12 @@ class UsuariosController:
                                       provisional=False, contrasena_actual=cambio.contrasena_actual)
 
     def cambiar_contrasena(self, contrasena_nueva, db, entidad, *, provisional, contrasena_actual=None):
-        # Usuarios y administradores: el hash y contra_cambiada están sellados, así que el cambio vuelve a
-        # sellar la llave de identidad en la misma transacción (ContrasenasController).
-        return ContrasenasController.cambiar(contrasena_nueva, db, entidad, provisional=provisional,
-                                             contrasena_actual=contrasena_actual)
+        # Centraliza el cambio de contraseña en el controlador dedicado y vuelve a sellar la llave.
+        from controllers.contrasenas_controller import ContrasenasController
+        return ContrasenasController.cambiar(
+            contrasena_nueva,
+            db,
+            entidad,
+            provisional=provisional,
+            contrasena_actual=contrasena_actual,
+        )

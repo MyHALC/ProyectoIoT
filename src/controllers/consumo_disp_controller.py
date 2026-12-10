@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 from fastapi import HTTPException
+from mongoengine.connection import ConnectionFailure
 from mongoengine.errors import OperationError
 from pydantic import ValidationError
 from pymongo.errors import PyMongoError
@@ -10,9 +11,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from db.mongodb.models import RegistroIoT
 from db.mongodb import registros as modulo_mongo
-from db.mysql.models import Administrador, Dispositivo, DispositivoInfo, Usuario, UsuarioDispositivo
+from db.mongodb.models import RegistroIoT
+from db.mysql.models import Administrador, Dispositivo, DispositivoInfo, Usuario
+try:
+    from db.mysql.models import UsuarioDispositivo
+except ImportError:
+    from db.mysql.usuario_dispositivo import UsuarioDispositivo
 from db.redis.session_repository import obtener_sesion
 from schemas.consumo_disp_schema import (
     ConsumoDispConsulta,
@@ -58,7 +63,10 @@ class ConsumoDispController:
                 )
             )
             if id_priv_cuenta is None:
-                raise HTTPException(status_code=403, detail="La cuenta no existe o está desactivada.")
+                raise HTTPException(
+                    status_code=403,
+                    detail="La cuenta no existe o está desactivada.",
+                )
 
             consulta = select(
                 Dispositivo.id_priv,
@@ -85,16 +93,24 @@ class ConsumoDispController:
             if id_pub_dispositivo is not None and not filas:
                 if tipo_cuenta == "usuario":
                     existe = db.scalar(
-                        select(Dispositivo.id_priv).where(Dispositivo.id_pub == id_pub_dispositivo)
+                        select(Dispositivo.id_priv).where(
+                            Dispositivo.id_pub == id_pub_dispositivo
+                        )
                     )
                     if existe is not None:
                         raise HTTPException(
                             status_code=403,
                             detail="No tienes permiso para consultar este dispositivo.",
                         )
-                raise HTTPException(status_code=404, detail="El dispositivo solicitado no existe.")
+                raise HTTPException(
+                    status_code=404,
+                    detail="El dispositivo solicitado no existe.",
+                )
         except SQLAlchemyError as error:
-            raise HTTPException(status_code=503, detail="No se pudo consultar MariaDB.") from error
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo consultar MariaDB.",
+            ) from error
 
         dispositivos = {
             fila.id_priv: {
@@ -162,12 +178,14 @@ class ConsumoDispController:
                         if error.status_code != 404:
                             raise
                 registros.sort(key=lambda registro: registro.fecha_recepcion, reverse=True)
-                registros = registros[: datos.limite]
+                registros = registros[datos.desplazamiento : datos.desplazamiento + datos.limite]
             else:
                 modulo_mongo.verificar_conexion_mongo()
                 desde = datos.desde or FECHA_MINIMA
                 hasta = datos.hasta or datetime.now(timezone.utc)
-                if len(ids_priv) == 1:
+                if desde >= hasta:
+                    registros = []
+                elif len(ids_priv) == 1:
                     registros = self._leer_historial_dispositivo(
                         ids_priv[0], desde, hasta, datos.limite, datos.desplazamiento
                     )
@@ -176,12 +194,17 @@ class ConsumoDispController:
                     registros = [
                         registro
                         for id_priv in ids_priv
-                        for registro in self._leer_historial_dispositivo(id_priv, desde, hasta, tope, 0)
+                        for registro in self._leer_historial_dispositivo(
+                            id_priv, desde, hasta, tope, 0
+                        )
                     ]
                     registros.sort(key=lambda registro: (registro.fecha_generacion, registro.id))
-                    registros = registros[datos.desplazamiento:tope]
-        except (PyMongoError, OperationError) as error:
-            raise HTTPException(status_code=503, detail="No se pudo consultar MongoDB.") from error
+                    registros = registros[datos.desplazamiento : tope]
+        except (PyMongoError, OperationError, ConnectionFailure) as error:
+            raise HTTPException(
+                status_code=503,
+                detail="No se pudo consultar MongoDB.",
+            ) from error
 
         lecturas = [
             LecturaDispositivoResponse(

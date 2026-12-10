@@ -9,9 +9,6 @@ from pydantic import (
 )
 
 
-# Nombre de usuario: letras, números, punto, guion y guion bajo (sin '@' ni espacios, para no chocar con el correo).
-PATRON_USUARIO = r"^[A-Za-z0-9._-]+$"
-
 
 class CorreoBase(BaseModel):
 
@@ -125,4 +122,4 @@ class LoginRespuesta(BaseModel):
 
     mensaje: str
     CorreoElectronico: str
-    usuario: UsuarioResponse
+    usuario: UsuarioResponse

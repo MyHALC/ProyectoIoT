@@ -1,6 +1,5 @@
-'''
-Modulo de cifrado con AES-GCM con cryptography
-'''
+#Modulo de cifrado con AES-GCM con cryptography
+
 import base64
 import os
 from sqlalchemy import select
@@ -9,9 +8,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from db.redis.connection import redis_client
 from db.redis.session_repository import obtener_sesion
 
-'''
-````````````````````Funciones micelaneas para uso general dentro del módulo de cifrado````````````````````
-'''
+#Funciones micelaneas para uso general dentro del módulo de cifrado
 
 def crear_aad(id_pub):                                                  # AAD: amarra el mensaje al id_pub de su dueño
     return str(id_pub).encode("utf-8")                                  # 2791890037 -> b"2791890037"
@@ -37,9 +34,7 @@ def obtener_llave_sesion(id_sesion):
     from seguridad.cifrado import obtener_llave_sesion as recuperar
     return recuperar(id_sesion)
 
-'''
-````````````````````Funciones para cifrar y descifrar datos de login y sesiones genéricas usando llaves de usuario y llaves de sesión.````````````````````
-'''
+#Funciones para cifrar y descifrar datos de login y sesiones genéricas usando llaves de usuario y llaves de sesión.
 
 
 def descifrar_login(db, id_cliente, tipo_cuenta, pl_c, iv):

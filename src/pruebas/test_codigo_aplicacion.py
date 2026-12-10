@@ -15,33 +15,36 @@ class CodigoAplicacionTests(unittest.TestCase):
         self.ahora = 1_800_000_000
         self.codigo = codigo_aplicacion.generar(self.llave, self.id_aplicacion, self.ahora)
 
-    def test_codigo_contiene_nonce_y_firma_validos(self):
-        emitido, nonce, firma = codigo_aplicacion.leer(self.codigo)
+    def test_codigo_contiene_firma_valida(self):
+        emitido, firma = codigo_aplicacion.leer(self.codigo)
         self.assertEqual(emitido, self.ahora)
-        self.assertEqual(len(nonce), 32)
         self.assertEqual(
             firma,
-            codigo_aplicacion.firmar(self.llave, self.id_aplicacion, emitido, nonce),
+            codigo_aplicacion.firmar(self.llave, self.id_aplicacion, emitido),
         )
 
-    def test_verificador_rechaza_codigo_vencido_sin_reservar_nonce(self):
+    def test_verificador_acepta_codigo_vigente(self):
         with (
             patch('verificador_aplicaciones._llave_aplicacion', return_value=self.llave),
-            patch('verificador_aplicaciones._usar_nonce') as usar_nonce,
-            patch('verificador_aplicaciones.time.time', return_value=self.ahora + 61),
-            patch('verificador_aplicaciones.Auditoria.registrar'),
-        ):
-            self.assertFalse(verificar(self.id_aplicacion, self.codigo))
-        usar_nonce.assert_not_called()
-
-    def test_verificador_rechaza_reutilizacion_del_nonce(self):
-        with (
-            patch('verificador_aplicaciones._llave_aplicacion', return_value=self.llave),
-            patch('verificador_aplicaciones._usar_nonce', side_effect=(True, False)),
             patch('verificador_aplicaciones.time.time', return_value=self.ahora),
             patch('verificador_aplicaciones.Auditoria.registrar'),
         ):
             self.assertTrue(verificar(self.id_aplicacion, self.codigo))
+
+    def test_verificador_rechaza_codigo_vencido(self):
+        with (
+            patch('verificador_aplicaciones._llave_aplicacion', return_value=self.llave),
+            patch('verificador_aplicaciones.time.time', return_value=self.ahora + 61),
+            patch('verificador_aplicaciones.Auditoria.registrar'),
+        ):
+            self.assertFalse(verificar(self.id_aplicacion, self.codigo))
+
+    def test_verificador_rechaza_codigo_de_otra_llave(self):
+        with (
+            patch('verificador_aplicaciones._llave_aplicacion', return_value=bytes(32)),
+            patch('verificador_aplicaciones.time.time', return_value=self.ahora),
+            patch('verificador_aplicaciones.Auditoria.registrar'),
+        ):
             self.assertFalse(verificar(self.id_aplicacion, self.codigo))
 
     def test_login_hmac_cifra_y_firma_requisitos_de_aplicacion(self):

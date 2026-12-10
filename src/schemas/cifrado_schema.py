@@ -1,9 +1,7 @@
 import base64
 from pydantic import (BaseModel,ConfigDict,Field,field_validator)
 
-# ============================
 # PAQUETE CIFRADO COMPARTIDO
-# ============================
 
 class PaqueteCifrado(BaseModel):
     model_config = ConfigDict(extra="forbid")       # No permitir campos extra en el modelo es decir, solo se aceptan los campos definidos en la clase
@@ -16,6 +14,7 @@ class PaqueteCifrado(BaseModel):
             return base64.b64decode(valor, validate=True)
         return valor
 
+# PETICIÓN DE LOGIN CIFRADA
 # ============================
 # PETICIÓN DE LOGIN CIFRADA
 # ============================
@@ -23,17 +22,13 @@ class PaqueteCifrado(BaseModel):
 class PeticionLoginCifrada(PaqueteCifrado):
     id_cliente: int = Field(..., ge=1)
 
-# ============================
 # PETICIÓN GENÉRICA CIFRADA
-# ============================
 
 class PeticionCifrada(PaqueteCifrado):
 
     id_sesion: str = Field(..., min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$")
 
-# ============================
 # RESPUESTA CIFRADA
-# ============================
 
 class RespuestaCifrada(BaseModel):
     pl_c: str

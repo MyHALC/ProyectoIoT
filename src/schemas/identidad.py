@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from schemas.usuario_schema import CorreoBase, PATRON_USUARIO, RegistroRequest
+from schemas.usuario_schema import CorreoBase, RegistroRequest
 
 
 class RegistroPersona(CorreoBase):
@@ -7,7 +7,7 @@ class RegistroPersona(CorreoBase):
     # NO hay contraseña: la emite la RoT como provisional y se entrega por el módulo de correo.
     # Cualquier campo extra se rechaza.
     model_config = ConfigDict(extra='forbid')
-    usuario: str = Field(..., min_length=3, max_length=30, pattern=PATRON_USUARIO)
+    usuario: str = Field(..., min_length=3, max_length=30, pattern=r'^[A-Za-z0-9._-]+$')
     nombre: str = Field(..., min_length=1, max_length=30)
     apellido: str = Field(..., min_length=1, max_length=50)
 
@@ -30,12 +30,5 @@ class RegistroDispositivo(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     nombre: str = Field(min_length=1, max_length=30)
     tipo_disp: str = Field(min_length=1, max_length=30)
-    # Usuario al que se asigna el dispositivo, por su id público (opcional; se puede asignar después).
+    # Asignación opcional al momento del registro; se usa el ID público del usuario.
     id_pub_usuario: int | None = Field(default=None, ge=1, le=4294967295)
-
-
-class AsignacionDispositivo(BaseModel):
-    # Asignar o quitar un dispositivo a un usuario, ambos por su id público.
-    model_config = ConfigDict(extra='forbid')
-    id_pub_dispositivo: int = Field(ge=1, le=4294967295)
-    id_pub_usuario: int = Field(ge=1, le=4294967295)

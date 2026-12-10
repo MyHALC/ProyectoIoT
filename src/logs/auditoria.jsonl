@@ -1,0 +1,6 @@
+{"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 422, "fecha": "2026-12-09T01:01:51.724997+00:00", "evento": "endpoint"}
+{"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 422, "fecha": "2026-12-09T01:02:00.452358+00:00", "evento": "endpoint"}
+{"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 422, "fecha": "2026-12-09T01:13:18.081082+00:00", "evento": "endpoint"}
+{"metodo": "POST", "ruta": "/api/administradores/login/", "estado": 422, "fecha": "2026-12-09T01:13:23.542616+00:00", "evento": "endpoint"}
+{"tipo": "administrador", "id_cliente": 2587975904, "responsable": null, "fecha": "2026-12-10T00:24:21.039433+00:00", "evento": "confianza_establecida"}
+{"metodo": "GET", "ruta": "/api/autenticacion/configuracion/", "estado": 200, "fecha": "2026-12-10T00:25:19.910182+00:00", "evento": "endpoint"}

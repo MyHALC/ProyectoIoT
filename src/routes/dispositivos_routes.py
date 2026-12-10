@@ -34,19 +34,6 @@ def consultar(datos: PeticionCifrada, db: Session = Depends(obtener_db)):
         datos, db, 'consultar_dispositivos', tipo_requerido='administrador')
 
 
-# Asignar o quitar un dispositivo a un usuario (el máster o el administrador que lo registró).
-@router.post('/asignar', response_model=RespuestaCifrada)
-def asignar(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
-    return SesionesController().procesar_peticion(
-        datos, db, 'asignar_dispositivo', id_cookie=request.cookies.get(SESSION_COOKIE), tipo_requerido='administrador')
-
-
-@router.post('/quitar', response_model=RespuestaCifrada)
-def quitar(datos: PeticionCifrada, request: Request, db: Session = Depends(obtener_db)):
-    return SesionesController().procesar_peticion(
-        datos, db, 'quitar_dispositivo', id_cookie=request.cookies.get(SESSION_COOKIE), tipo_requerido='administrador')
-
-
 @router.post('/lecturas/', response_model=RespuestaCifrada, status_code=201)
 def registrar_lectura(datos: PeticionCifrada, request: Request,
                       db: Session = Depends(obtener_db)):

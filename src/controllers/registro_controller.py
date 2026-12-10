@@ -14,7 +14,7 @@ Pasos (RoT) para cualquier entidad:
     con LLAVE_MAESTRA sellada con los datos de alta, prueba la llave en ambos sentidos y activa.
 Usuarios y administradores además:
     - contraseña provisional generada por el servidor (solo se guarda su hash Argon2id);
-    - justo antes del commit se llama a utils.correo.enviar_contrasena_provisional (usa servicios/correo.py).
+    - justo antes del commit se llama a utils.correo.enviar_contrasena_provisional (módulo de otro equipo).
       Si falla, se deshace todo. La respuesta NUNCA incluye la contraseña provisional.
 Dispositivos y aplicaciones: sin contraseña ni correo (la aplicación se trata como un dispositivo).
 """
@@ -28,7 +28,17 @@ from seguridad.auditoria import Auditoria
 from seguridad.confianza import Confianza, Contrasenas
 from seguridad.emision import Emision
 from seguridad.provisional import generar_contrasena_provisional
-from utils.correo import CorreoError, enviar_contrasena_provisional
+from servicios.correo import Correo
+
+class CorreoError(Exception):
+    pass
+
+def enviar_contrasena_provisional(destinatario, nombre, provisional, cuenta):
+    enviado = Correo.enviar_bienvenida(
+        destinatario, nombre, cuenta.fila.usuario, provisional, cuenta.tipo
+    )
+    if not enviado:
+        raise CorreoError("No se pudo enviar el correo de bienvenida.")
 
 SOLO_MASTER = ('administrador', 'aplicacion')
 
@@ -54,20 +64,17 @@ class RegistroEntidades:
         RegistroEntidades._exigir_permiso(tipo, db, responsable)
         provisional = generar_contrasena_provisional()
         with redis_client.lock(config.prefijo + 'altas-personas', timeout=30, blocking_timeout=5):
-            repo = RepositorioIdentidades(db)
-            # El login busca el alias en administradores y en usuarios: no puede repetirse entre ambos.
-            otro = 'usuario' if tipo == 'administrador' else 'administrador'
-            for alias in (datos.correo, datos.usuario):
-                if alias and (repo.buscar_persona(tipo, alias) or repo.buscar_persona(otro, alias)):
-                    campo = 'correo' if alias == datos.correo else 'nombre de usuario'
-                    raise HTTPException(409, detail=f'El {campo} "{alias}" ya pertenece a otra cuenta.')
             try:
+                repo = RepositorioIdentidades(db)
+                otro_tipo = 'administrador' if tipo == 'usuario' else 'usuario'
+                for alias in (datos.correo, datos.usuario):
+                    if repo.buscar_persona(tipo, alias) or repo.buscar_persona(otro_tipo, alias):
+                        raise ValueError('El correo o nombre de usuario ya pertenece a otra cuenta.')
                 emitidos = Emision(db).persona(tipo, datos)
                 cuenta = repo.crear_persona(tipo, datos, Contrasenas.guardar(provisional), emitidos)
                 Confianza(db).establecer(
                     cuenta, responsable,
-                    antes_de_confirmar=lambda: enviar_contrasena_provisional(
-                        cuenta.correo, cuenta.info.nombre, provisional, usuario=cuenta.fila.usuario, tipo=tipo))
+                    antes_de_confirmar=lambda: enviar_contrasena_provisional(cuenta.correo, cuenta.info.nombre, provisional, cuenta))
             except CorreoError:
                 db.rollback()
                 Auditoria.registrar('registro_sin_correo', tipo=tipo, responsable=responsable.id_pub)
@@ -85,8 +92,7 @@ class RegistroEntidades:
             entidad = RepositorioIdentidades(db).crear_dispositivo(datos, responsable, Emision(db).dispositivo())
             Confianza(db).establecer(entidad, responsable)
         except (ValueError, IntegrityError, InvalidTag) as error:
-            RegistroEntidades._cerrar_con_error(
-                db, error, str(error) if isinstance(error, ValueError) else 'No se pudo registrar el dispositivo.')
+            RegistroEntidades._cerrar_con_error(db, error, 'No se pudo registrar el dispositivo.')
         Auditoria.registrar('entidad_registrada', tipo='dispositivo', id_cliente=entidad.id_pub, responsable=responsable.id_pub)
         return {**entidad.publica(), 'id_pub_usuario': datos.id_pub_usuario}
 

@@ -1,25 +1,25 @@
 from getpass import getpass
 from cryptography.exceptions import InvalidTag
 from db.mysql.repositorio import RepositorioIdentidades
-from schemas.identidad import RegistroMaster, RegistroPersona
+#from schemas.identidad import RegistroPersona
+from schemas.identidad import RegistroMaster
 from seguridad.confianza import Confianza, Contrasenas
 
 
 class Consola:
     @staticmethod
-    def datos_persona(con_contrasena=False):
-        # Solo el máster del despliegue declara contraseña; el resto la recibe como provisional por correo.
+    def datos_persona():
         nombre = input('Nombre: ').strip()
         apellido = input('Apellido: ').strip()
         usuario = input('Nombre de usuario: ').strip()
         correo = input('Correo: ').strip()
-        if not con_contrasena:
-            return RegistroPersona(nombre=nombre, apellido=apellido, usuario=usuario, correo=correo)
         clave = getpass('Contraseña: ')
         if clave != getpass('Repite la contraseña: '):
             raise ValueError('Las contraseñas no coinciden.')
-        return RegistroMaster(nombre=nombre, apellido=apellido, usuario=usuario,
-                              correo=correo, contrasena=clave)
+        #return RegistroPersona(nombre=nombre, apellido=apellido, usuario=usuario or None,
+                               #correo=correo, contrasena=clave)
+        return RegistroMaster(nombre=nombre, apellido=apellido, usuario=usuario or None,
+                      correo=correo, contrasena=clave)
 
     @staticmethod
     def administrador(db):

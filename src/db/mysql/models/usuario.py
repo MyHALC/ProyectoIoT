@@ -38,3 +38,9 @@ class Usuario(Base):
         nullable=False,
         server_default=text("CURRENT_TIMESTAMP")
     )
+
+    foto_perfil: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        default=None
+    )

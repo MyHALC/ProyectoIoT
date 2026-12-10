@@ -15,6 +15,7 @@ CREATE TABLE `administradores` (
   `activo` tinyint(1) NOT NULL DEFAULT 0,
   `fecha_registro` timestamp NOT NULL DEFAULT current_timestamp(),
   `es_master` tinyint(1) NOT NULL DEFAULT 0,
+  `foto_perfil` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id_priv`),
   UNIQUE KEY `id_pub` (`id_pub`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -105,6 +106,7 @@ CREATE TABLE `usuarios` (
   `usuario` varchar(30) NOT NULL,
   `activo` tinyint(1) NOT NULL DEFAULT 0,
   `fecha_registro` timestamp NOT NULL DEFAULT current_timestamp(),
+  `foto_perfil` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id_priv`),
   UNIQUE KEY `id_pub` (`id_pub`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

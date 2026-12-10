@@ -11,7 +11,6 @@ from seguridad.almacen_llaves import AlmacenLlaves
 from seguridad.protocolo import Protocolo
 from servicios.fotos import Fotos
 from .usuarios_controller import UsuariosController
-from .registro_controller import RegistroEntidades
 
 
 class AdministradoresController(UsuariosController):
@@ -49,8 +48,8 @@ class AdministradoresController(UsuariosController):
     def registrar(self, datos, db, responsable=None):
         if responsable is None:
             raise HTTPException(403, detail='El master se crea mediante el despliegue local.')
-        # Alta con la RoT: solo el máster registra administradores (validar_master dentro de RegistroEntidades);
-        # ids emitidos por el servidor, llave sellada y contraseña provisional enviada por correo.
+        # RegistroEntidades valida el master y realiza el alta RoT completa.
+        from controllers.registro_controller import RegistroEntidades
         return RegistroEntidades.persona('administrador', datos, db, responsable)
 
     def listar_administradores(self, datos, db, responsable):
@@ -91,7 +90,6 @@ class AdministradoresController(UsuariosController):
                     encontrada = repo.buscar_persona(self.tipo, alias)
                     if encontrada and encontrada.id_priv != entidad.id_priv:
                         raise HTTPException(409, detail='El alias pertenece a otra cuenta.')
-                # La llave se abre con el estado ANTERIOR: usuario, correo, nombre y apellido están sellados.
                 llave = Confianza.llave(entidad)
                 identidad = {'id_cliente': entidad.id_pub, 'llave': Protocolo.base64(llave)}
                 with AlmacenLlaves(self.tipo).actualizar_aliases(entidad.alias(), {datos.usuario, datos.correo}, identidad):
@@ -99,7 +97,6 @@ class AdministradoresController(UsuariosController):
                     entidad.info.nombre, entidad.info.apellido = datos.nombre, datos.apellido
                     correo.correo = datos.correo
                     db.flush()
-                    # Re-sella la MISMA llave con los datos nuevos, en la misma transacción.
                     Confianza(db).resellar(entidad, llave)
                     db.commit()
                 return self.consultar_perfil(repo.por_id(self.tipo, entidad.id_pub))
@@ -110,4 +107,4 @@ class AdministradoresController(UsuariosController):
                 db.rollback()
                 raise
 
-    # cambiar_contrasena se hereda de UsuariosController (delega en ContrasenasController para ambos tipos).
+    # cambiar_contrasena se hereda de UsuariosController (sirve para ambos tipos de cuenta).

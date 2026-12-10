@@ -1,16 +1,12 @@
 from schemas.dispositivo_schema import DispositivoActualizar, DispositivoConsultaPaginada, DispositivoResponse
-from cryptography.exceptions import InvalidTag
 from fastapi import HTTPException
 from db.mysql.repositorio import RepositorioIdentidades
 from seguridad.confianza import Confianza
-from .registro_controller import RegistroEntidades
 from sqlalchemy import select
 from db.mongodb import registros as registros_mongo
 from schemas.registro_iot_schema import RegistroIoTConsulta
 from .registros_iot_controller import RegistrosIoTController
-from db.mysql.models import Dispositivo, DispositivoInfo, DispositivoRegistrado, UsuarioDispositivo
-from schemas.identidad import AsignacionDispositivo
-from seguridad.auditoria import Auditoria
+from db.mysql.models import Dispositivo, DispositivoInfo, DispositivoRegistrado
 from schemas.dispositivo_schema import DispositivoConsultaID, DispositivoConsultaAdministrador
 
 
@@ -38,54 +34,10 @@ class DispositivosController:
         return [e.publica() for e in repo.listar('dispositivo') if e.id_priv in privados]
 
     def registrar(self, datos, db, responsable):
-        if responsable.tipo != 'administrador':
-            raise HTTPException(403, detail='Se requiere un administrador autorizado.')
-        # Alta con la RoT: ids emitidos por el servidor, llave de identidad sellada y activación.
-        return RegistroEntidades.dispositivo(datos, db, responsable)
-
-    @staticmethod
-    def _asignacion(datos, db, responsable):
-        # Mismos permisos que consultar el dispositivo: el máster o el administrador que lo registró.
-        pedido = AsignacionDispositivo.model_validate(datos)
-        dispositivo = RepositorioIdentidades(db).por_id('dispositivo', pedido.id_pub_dispositivo)
-        if dispositivo is None or (not responsable.fila.es_master and db.get(
-                DispositivoRegistrado, (responsable.id_priv, dispositivo.id_priv)) is None):
-            raise HTTPException(404, detail='Dispositivo no encontrado.')
-        usuario = RepositorioIdentidades(db).por_id('usuario', pedido.id_pub_usuario)
-        if usuario is None:
-            raise HTTPException(404, detail='Usuario no encontrado.')
-        return dispositivo, usuario
-
-    def asignar(self, datos, db, responsable):
-        """Asigna un dispositivo ya registrado a un usuario activo (también se puede hacer al registrarlo)."""
-        if responsable.tipo != 'administrador':
-            raise HTTPException(403, detail='Se requiere un administrador autorizado.')
-        dispositivo, usuario = self._asignacion(datos, db, responsable)
-        if not usuario.fila.activo:
-            raise HTTPException(409, detail='El usuario indicado no está activo.')
-        fila = db.get(UsuarioDispositivo, (usuario.id_priv, dispositivo.id_priv))
-        if fila is None:
-            db.add(UsuarioDispositivo(id_priv_usuario=usuario.id_priv, id_priv_dispositivo=dispositivo.id_priv, activo=1))
-        else:
-            fila.activo = 1
-        db.commit()
-        Auditoria.registrar('dispositivo_asignado', id_cliente=dispositivo.id_pub, usuario=usuario.id_pub,
-                            responsable=responsable.id_pub)
-        return {'id_pub_dispositivo': dispositivo.id_pub, 'id_pub_usuario': usuario.id_pub, 'asignado': True}
-
-    def quitar(self, datos, db, responsable):
-        """Quita el dispositivo al usuario; el dispositivo sigue registrado y puede asignarse a otro."""
-        if responsable.tipo != 'administrador':
-            raise HTTPException(403, detail='Se requiere un administrador autorizado.')
-        dispositivo, usuario = self._asignacion(datos, db, responsable)
-        fila = db.get(UsuarioDispositivo, (usuario.id_priv, dispositivo.id_priv))
-        if fila is None:
-            raise HTTPException(404, detail='El dispositivo no está asignado a ese usuario.')
-        db.delete(fila)
-        db.commit()
-        Auditoria.registrar('dispositivo_desasignado', id_cliente=dispositivo.id_pub, usuario=usuario.id_pub,
-                            responsable=responsable.id_pub)
-        return {'id_pub_dispositivo': dispositivo.id_pub, 'id_pub_usuario': usuario.id_pub, 'asignado': False}
+        from controllers.registro_controller import RegistroEntidades
+        from schemas.identidad import RegistroDispositivo
+        registro = datos if isinstance(datos, RegistroDispositivo) else RegistroDispositivo.model_validate(datos)
+        return RegistroEntidades.dispositivo(registro, db, responsable)
 
     def cambiar_estado(self, id_pub, activo, db, responsable):
         if responsable.tipo != 'administrador':
@@ -112,17 +64,11 @@ class DispositivosController:
         self.consultar_por_id({'id_pub': id_pub}, db, responsable)
         cambio = DispositivoActualizar.model_validate({k: v for k, v in datos.items() if k != 'id_pub'})
         entidad = RepositorioIdentidades(db).por_id('dispositivo', id_pub)
-        try:
-            # Nombre y tipo están sellados: la llave se abre con el estado ANTERIOR y se re-sella antes del commit.
-            llave = Confianza.llave_sellada(entidad)
-            for campo, valor in cambio.model_dump(exclude_none=True).items():
-                setattr(entidad.info, campo, valor)
-            if llave is not None:
-                Confianza(db).resellar(entidad, llave)
-            db.commit()
-        except InvalidTag:
-            db.rollback()
-            raise HTTPException(401, detail='La identidad del dispositivo no se pudo verificar.') from None
+        llave = Confianza.llave(entidad)
+        for campo, valor in cambio.model_dump(exclude_none=True).items():
+            setattr(entidad.info, campo, valor)
+        Confianza(db).resellar(entidad, llave)
+        db.commit()
         return entidad.publica()
 
 

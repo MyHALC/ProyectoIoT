@@ -9,3 +9,6 @@ htmlcov/
 .idea/
 .vscode/
 *.log
+
+# Fotografías de perfil
+/datos/fotos_perfil/

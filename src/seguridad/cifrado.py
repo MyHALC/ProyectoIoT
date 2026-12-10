@@ -40,7 +40,10 @@ class ProtectorLlaves:
 
 
 def contexto_identidad(entidad):
-    return f'iot2/identidad/{entidad.tipo}/{entidad.id_priv}/{entidad.id_pub}'.encode('ascii')
+    # v2 vincula la llave de identidad con un resumen de los datos de alta.
+    # Cualquier alteración directa de esos datos invalida la autenticación AES-GCM.
+    from seguridad.sello import resumen
+    return f'iot2/identidad/v2/{entidad.tipo}/{entidad.id_priv}/{entidad.id_pub}/{resumen(entidad)}'.encode('ascii')
 
 
 def contexto_sesion(id_sesion):

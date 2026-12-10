@@ -17,40 +17,12 @@ class UsuariosController:
     tipo = 'usuario'
 
     def registrar(self, datos, db, responsable=None):
-        if self.tipo == 'administrador' and (responsable is None or responsable.tipo != 'administrador'):
-            raise HTTPException(403, detail='Se requiere un administrador autorizado.')
-        with redis_client.lock(config.prefijo + 'altas-personas', timeout=30, blocking_timeout=5):
-            repo = RepositorioIdentidades(db)
-            # El login busca el alias en administradores y en usuarios: no puede repetirse entre ambos.
-            otro = 'usuario' if self.tipo == 'administrador' else 'administrador'
-            for alias in (datos.correo, datos.usuario):
-                if alias and (repo.buscar_persona(self.tipo, alias) or repo.buscar_persona(otro, alias)):
-                    campo = 'correo' if alias == datos.correo else 'nombre de usuario'
-                    raise HTTPException(409, detail=f'El {campo} "{alias}" ya pertenece a otra cuenta.')
-            try:
-                cuenta = repo.crear_persona(self.tipo, datos, Contrasenas.guardar(datos.contrasena))
-                if responsable:
-                    # Vincula la identidad (llave en el almacén del cliente) y la deja activa.
-                    Confianza(db).establecer(cuenta, responsable)
-                else:
-                    db.commit()
-                publica = cuenta.publica()
-            except IntegrityError as error:
-                db.rollback()
-                raise HTTPException(409, detail='No se pudo registrar: el correo o el nombre de usuario ya existen.') from error
-            except ValueError as error:
-                db.rollback()
-                # Mensajes del repositorio (correo/usuario repetido) o del almacén de identidades.
-                motivo = str(error) or 'revisa el correo y el nombre de usuario.'
-                if 'alias local' in motivo:
-                    motivo = ('ya existe una identidad guardada con ese correo o usuario en la carpeta '
-                              'IOT_CLIENTE_DIR. Usa otro o elimina ese archivo de identidad antiguo.')
-                raise HTTPException(409, detail=f'No se pudo registrar: {motivo}') from error
-        if responsable:
-            # El correo se envía después del commit: si falla, la cuenta ya existe y se informa.
-            publica['correo_enviado'] = Correo.enviar_bienvenida(
-                cuenta.correo, datos.nombre, cuenta.fila.usuario, datos.contrasena, self.tipo)
-        return publica
+        if responsable is None:
+            raise HTTPException(403, detail='El registro requiere un administrador autenticado.')
+        from controllers.registro_controller import RegistroEntidades
+        from schemas.identidad import RegistroPersona
+        registro = datos if isinstance(datos, RegistroPersona) else RegistroPersona.model_validate(datos)
+        return RegistroEntidades.persona(self.tipo, registro, db, responsable)
 
     @staticmethod
     def listar(db):
@@ -83,27 +55,38 @@ class UsuariosController:
             llave = Confianza.llave(entidad)
         except (ValueError, InvalidTag):
             raise HTTPException(401, detail='La identidad no tiene confianza vigente.') from None
+        # Los campos omitidos conservan su valor actual.
+        campos = cambio.model_dump(exclude_unset=True, exclude={'contrasena_actual'})
+        usuario = campos.get('usuario', entidad.fila.usuario)
         identidad = {'id_cliente': entidad.id_pub, 'llave': Protocolo.base64(llave)}
         with redis_client.lock(config.prefijo + 'altas-personas', timeout=30, blocking_timeout=5):
             try:
                 repo = RepositorioIdentidades(db)
-                alias_nuevo = cambio.usuario.casefold()
-                for tipo in ('usuario', 'administrador'):
-                    for cuenta in repo.listar(tipo):
-                        if cuenta.tipo == entidad.tipo and cuenta.id_priv == entidad.id_priv:
-                            continue
-                        if any(alias and alias.casefold() == alias_nuevo for alias in cuenta.alias()):
-                            raise HTTPException(409, detail='El nombre de usuario ya está registrado.')
+                if 'usuario' in campos:
+                    for tipo in ('usuario', 'administrador'):
+                        for cuenta in repo.listar(tipo):
+                            if cuenta.tipo == entidad.tipo and cuenta.id_priv == entidad.id_priv:
+                                continue
+                            if any(alias and alias.casefold() == usuario.casefold() for alias in cuenta.alias()):
+                                raise HTTPException(409, detail='El nombre de usuario ya está registrado.')
 
                 with AlmacenLlaves('usuario').actualizar_aliases(
-                    entidad.alias(), {cambio.usuario, entidad.correo}, identidad
+                    entidad.alias(), {usuario, entidad.correo}, identidad
                 ):
-                    entidad.fila.usuario = cambio.usuario
+                    if 'usuario' in campos:
+                        entidad.fila.usuario = usuario
+                    for campo in ('nombre', 'apellido'):
+                        if campo in campos:
+                            setattr(entidad.info, campo, campos[campo])
+                    Confianza(db).resellar(entidad, llave)
                     db.commit()
-                return entidad.publica()
+                return repo.por_id('usuario', entidad.id_pub).publica()
             except HTTPException:
                 db.rollback()
                 raise
+            except InvalidTag:
+                db.rollback()
+                raise HTTPException(401, detail='La identidad no se pudo verificar.') from None
             except IntegrityError as error:
                 db.rollback()
                 raise HTTPException(409, detail='El nombre de usuario ya está registrado.') from error
@@ -112,21 +95,22 @@ class UsuariosController:
                 raise
             except ValueError as error:
                 db.rollback()
-                raise HTTPException(409, detail='No se pudo actualizar el nombre de usuario.') from error
+                raise HTTPException(409, detail='No se pudo actualizar el perfil.') from error
+
+    def cambiar_contrasena_perfil(self, datos, db, entidad):
+        # Punto de integración de la función pendiente. Por ahora reutiliza el método actual.
+        from schemas.administrador_schema import AdministradorContrasenaPerfil
+        cambio = AdministradorContrasenaPerfil.model_validate(datos)
+        return self.cambiar_contrasena(cambio.contrasena_nueva, db, entidad,
+                                      provisional=False, contrasena_actual=cambio.contrasena_actual)
 
     def cambiar_contrasena(self, contrasena_nueva, db, entidad, *, provisional, contrasena_actual=None):
-        credenciales = db.scalar(select(Contrasena).where(
-            *RepositorioIdentidades.propietario(Contrasena, entidad.tipo, entidad.id_priv)).with_for_update())
-        if provisional and credenciales.contra_cambiada != 0:
-            raise HTTPException(409, detail='La contrasena provisional ya fue cambiada.')
-        if not provisional:
-            if credenciales.contra_cambiada != 1:
-                raise HTTPException(409, detail='Primero cambia la contrasena provisional.')
-            if not Contrasenas.comprobar(contrasena_actual, credenciales.contrasena):
-                raise HTTPException(401, detail='La contrasena actual es incorrecta.')
-        if Contrasenas.comprobar(contrasena_nueva, credenciales.contrasena):
-            raise HTTPException(400, detail='La contrasena nueva debe ser diferente.')
-        credenciales.contrasena = Contrasenas.guardar(contrasena_nueva)
-        credenciales.contra_cambiada = 1
-        db.commit()
-        return {'mensaje': 'Contrasena actualizada correctamente.'}
+        # Centraliza el cambio de contraseña en el controlador dedicado y vuelve a sellar la llave.
+        from controllers.contrasenas_controller import ContrasenasController
+        return ContrasenasController.cambiar(
+            contrasena_nueva,
+            db,
+            entidad,
+            provisional=provisional,
+            contrasena_actual=contrasena_actual,
+        )

@@ -15,6 +15,7 @@ CREATE TABLE `administradores` (
   `activo` tinyint(1) NOT NULL DEFAULT 0,
   `fecha_registro` timestamp NOT NULL DEFAULT current_timestamp(),
   `es_master` tinyint(1) NOT NULL DEFAULT 0,
+  `foto_perfil` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id_priv`),
   UNIQUE KEY `id_pub` (`id_pub`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -105,6 +106,7 @@ CREATE TABLE `usuarios` (
   `usuario` varchar(30) NOT NULL,
   `activo` tinyint(1) NOT NULL DEFAULT 0,
   `fecha_registro` timestamp NOT NULL DEFAULT current_timestamp(),
+  `foto_perfil` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id_priv`),
   UNIQUE KEY `id_pub` (`id_pub`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -126,6 +128,18 @@ CREATE TABLE `usuarios_dispositivos` (
   KEY `fk_usuario_dispositivo_dispositivo` (`id_priv_dispositivo`),
   CONSTRAINT `fk_usuario_dispositivo_usuario` FOREIGN KEY (`id_priv_usuario`) REFERENCES `usuarios` (`id_priv`) ON DELETE CASCADE,
   CONSTRAINT `fk_usuario_dispositivo_dispositivo` FOREIGN KEY (`id_priv_dispositivo`) REFERENCES `dispositivos` (`id_priv`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Dispositivos asignados a administradores distintos del que los registró.
+CREATE TABLE IF NOT EXISTS `administradores_dispositivos` (
+  `id_priv_admin` int(10) unsigned NOT NULL,
+  `id_priv_dispositivo` int(10) unsigned NOT NULL,
+  `fecha_asignacion` timestamp NULL DEFAULT current_timestamp(),
+  `activo` tinyint(1) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id_priv_admin`,`id_priv_dispositivo`),
+  KEY `fk_admin_dispositivo_dispositivo` (`id_priv_dispositivo`),
+  CONSTRAINT `fk_admin_dispositivo_admin` FOREIGN KEY (`id_priv_admin`) REFERENCES `administradores` (`id_priv`) ON DELETE CASCADE,
+  CONSTRAINT `fk_admin_dispositivo_dispositivo` FOREIGN KEY (`id_priv_dispositivo`) REFERENCES `dispositivos` (`id_priv`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Aplicaciones (frontends): solo el administrador máster las registra.

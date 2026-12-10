@@ -12,6 +12,7 @@ from schemas.consumo_disp_schema import ConsumoDispConsulta, ConsumoDispResponse
 
 
 router = APIRouter()
+controller = SesionesController()
 
 
 @router.get("/", response_model=ConsumoDispResponse)
@@ -32,4 +33,4 @@ def consumir_desde_sesion(
     datos: PeticionCifrada,
     db: Session = Depends(obtener_db),
 ):
-    return SesionesController().procesar_peticion(datos, db, "consumo_info_disp")
+    return controller.procesar_peticion(datos, db, "consumo_info_disp")

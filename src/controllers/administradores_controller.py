@@ -48,8 +48,9 @@ class AdministradoresController(UsuariosController):
     def registrar(self, datos, db, responsable=None):
         if responsable is None:
             raise HTTPException(403, detail='El master se crea mediante el despliegue local.')
-        self.validar_master(responsable, db)
-        return super().registrar(datos, db, responsable)
+        # RegistroEntidades valida el master y realiza el alta RoT completa.
+        from controllers.registro_controller import RegistroEntidades
+        return RegistroEntidades.persona('administrador', datos, db, responsable)
 
     def listar_administradores(self, datos, db, responsable):
         if responsable.tipo != 'administrador':
@@ -89,13 +90,19 @@ class AdministradoresController(UsuariosController):
                     encontrada = repo.buscar_persona(self.tipo, alias)
                     if encontrada and encontrada.id_priv != entidad.id_priv:
                         raise HTTPException(409, detail='El alias pertenece a otra cuenta.')
-                identidad = {'id_cliente': entidad.id_pub, 'llave': Protocolo.base64(Confianza.llave(entidad))}
+                llave = Confianza.llave(entidad)
+                identidad = {'id_cliente': entidad.id_pub, 'llave': Protocolo.base64(llave)}
                 with AlmacenLlaves(self.tipo).actualizar_aliases(entidad.alias(), {datos.usuario, datos.correo}, identidad):
                     entidad.fila.usuario = datos.usuario
                     entidad.info.nombre, entidad.info.apellido = datos.nombre, datos.apellido
                     correo.correo = datos.correo
+                    db.flush()
+                    Confianza(db).resellar(entidad, llave)
                     db.commit()
                 return self.consultar_perfil(repo.por_id(self.tipo, entidad.id_pub))
+            except InvalidTag:
+                db.rollback()
+                raise HTTPException(401, detail='La identidad no se pudo verificar.') from None
             except (HTTPException, IntegrityError, SQLAlchemyError):
                 db.rollback()
                 raise

@@ -1,7 +1,8 @@
 from getpass import getpass
 from cryptography.exceptions import InvalidTag
 from db.mysql.repositorio import RepositorioIdentidades
-from schemas.identidad import RegistroPersona
+#from schemas.identidad import RegistroPersona
+from schemas.identidad import RegistroMaster
 from seguridad.confianza import Confianza, Contrasenas
 
 
@@ -15,8 +16,10 @@ class Consola:
         clave = getpass('Contraseña: ')
         if clave != getpass('Repite la contraseña: '):
             raise ValueError('Las contraseñas no coinciden.')
-        return RegistroPersona(nombre=nombre, apellido=apellido, usuario=usuario or None,
-                               correo=correo, contrasena=clave)
+        #return RegistroPersona(nombre=nombre, apellido=apellido, usuario=usuario or None,
+                               #correo=correo, contrasena=clave)
+        return RegistroMaster(nombre=nombre, apellido=apellido, usuario=usuario or None,
+                      correo=correo, contrasena=clave)
 
     @staticmethod
     def administrador(db):

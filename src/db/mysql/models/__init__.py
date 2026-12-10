@@ -9,6 +9,7 @@ from .dispositivo_info import DispositivoInfo
 from .dispositivo_seguridad import DispositivoSeguridad
 from .dispositivo_registrado import DispositivoRegistrado
 from .usuario_dispositivo import UsuarioDispositivo
+from .administrador_dispositivo import AdministradorDispositivo
 
 from .correo import Correo
 from .contrasena import Contrasena

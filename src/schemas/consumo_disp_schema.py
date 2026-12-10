@@ -3,7 +3,11 @@ from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from schemas.peticiones import ModeloEstricto
+try:
+    from schemas.peticiones import ModeloEstricto
+except ImportError:
+    class ModeloEstricto(BaseModel):
+        model_config = ConfigDict(extra="forbid")
 
 
 class ConsumoDispConsulta(BaseModel):
@@ -14,7 +18,7 @@ class ConsumoDispConsulta(BaseModel):
     desde: AwareDatetime | None = None
     hasta: AwareDatetime | None = None
     limite: int = Field(default=20, ge=1, le=100)
-    desplazamiento: int = Field(default=0, ge=0)
+    desplazamiento: int = Field(default=0, ge=0, le=10000)
 
     @model_validator(mode="after")
     def validar_rango(self):

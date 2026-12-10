@@ -90,7 +90,13 @@ class ConsumoInfoDispTests(unittest.TestCase):
                 with self.subTest(tipo=tipo):
                     self.assertEqual(
                         SesionesController()._ejecutar_accion(
-                            peticion, SimpleNamespace(tipo=tipo), db, {}
+                            peticion,
+                            SimpleNamespace(
+                                tipo=tipo,
+                                seguridad=SimpleNamespace(contra_cambiada=1),
+                            ),
+                            db,
+                            {},
                         ),
                         (True, {"total": 0, "datos": []}),
                     )

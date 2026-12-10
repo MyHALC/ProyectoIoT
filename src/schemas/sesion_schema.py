@@ -11,7 +11,7 @@ class PeticionSesion(BaseModel):
     # Limita los nombres de acción; el controlador comprueba sus permisos.
     accion: Literal['perfil', 'usuarios', 'eco', 'salir', 'sesion_actual',
                     'registrar_dispositivo', 'registrar_administrador',
-                    'dispositivos', 'registrar_lectura', 'ultima_lectura',
+                    'dispositivos', 'consultar_dispositivos', 'registrar_lectura', 'ultima_lectura',
                     'consultar_instalacion', 'actualizar_instalacion', 'administradores',
                     'perfil_administrador', 'actualizar_perfil', 'estado_administrador',
                     'contrasena_inicial', 'cambiar_contrasena', 'usuario_por_correo',
@@ -20,9 +20,14 @@ class PeticionSesion(BaseModel):
                     'subir_foto', 'eliminar_foto', 'obtener_foto', 'registrar_aplicacion',
                     'actualizar_perfil_usuario', 'consumo_info_disp', 'perfil_usuario',
                     'contrasena_usuario', 'cambiar_foto_usuario', 'borrar_foto_usuario',
+                    'cambiar_foto_administrador', 'borrar_foto_administrador',
                     'sesion_usuario', 'cerrar_sesion_usuario', 'monitorear_dispositivos_usuario',
                     'actualizar_dispositivo', 'historial_lecturas', 'resumen_lecturas',
-                    'alertas_lecturas', 'consumo_lecturas']
+                    'alertas_lecturas', 'consumo_lecturas',
+                    # Asignación de dispositivos ya registrados (asignaciones_controller).
+                    'asignar_dispositivo', 'asignaciones_dispositivo',
+                    # Dispositivos asignados al usuario de la sesión (tengan o no lecturas).
+                    'dispositivos_usuario']
     # Recibe los parámetros particulares de la operación.
     datos: dict = Field(default_factory=dict)
     # Número creciente que Redis compara con el último aceptado para esta sesión.

@@ -65,7 +65,9 @@ class RegistrosIoTController:
         if consulta.id_cliente is None:
             raise HTTPException(422, detail='Indica el ID público del dispositivo en id_cliente.')
         dispositivo = RepositorioIdentidades(db).por_id('dispositivo', consulta.id_cliente)
-        if dispositivo is None or db.get(DispositivoRegistrado, (entidad.id_priv, dispositivo.id_priv)) is None:
+        # Registrado por este administrador o asignado a él (permisos_dispositivos).
+        from .permisos_dispositivos import administra
+        if dispositivo is None or not administra(db, entidad, dispositivo.id_priv):
             raise HTTPException(404, detail='Dispositivo no encontrado.')
         return dispositivo
 
